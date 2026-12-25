@@ -1,1 +1,129 @@
-# Krikbuzz-Live
+# Krikbuzz Live
+
+Live cricket platform built with Java 21, Spring Boot (Maven Wrapper, Flyway, Spring Security, JWT, native WebSocket), React (JavaScript, Vite, CSS), PostgreSQL, and Docker Compose.
+
+## Setup (Windows PowerShell)
+
+Create your local `.env` file from the template and replace placeholder values (keep `.env` out of Git). Set `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. If port `5432` is restricted on your machine, set `POSTGRES_PORT=15432`:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Install frontend dependencies:
+
+```powershell
+Push-Location frontend
+npm install
+Pop-Location
+```
+
+## Startup
+
+### Option A: Production-style single-origin stack (Docker Compose)
+
+```powershell
+docker compose up --build -d
+docker compose ps
+```
+
+Open `http://localhost:8080` (or set `$env:APP_PORT="18080"` if `8080` is busy). Flyway applies the database migrations, seeds match `demo`, and starts the generator at one delivery every 2.5 seconds. Stop with `docker compose down`.
+
+### Option B: Local development
+
+Start PostgreSQL, then run backend and frontend in separate PowerShell windows. Vite proxies `/api` and `/ws` to `http://localhost:8080`.
+
+```powershell
+docker compose up -d postgres
+
+Push-Location backend
+$env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:15432/krikbuzz_live"
+$env:SPRING_DATASOURCE_USERNAME = "krikbuzz"
+$env:SPRING_DATASOURCE_PASSWORD = "your-local-dev-password"
+$env:JWT_SECRET = "replace-with-32-plus-char-random-secret"
+$env:ADMIN_EMAIL = "admin@krikbuzz.local"
+$env:ADMIN_PASSWORD = "your-local-admin-password"
+.\mvnw.cmd spring-boot:run
+Pop-Location
+
+Push-Location frontend
+npm run dev
+Pop-Location
+```
+
+## API & Rules
+
+- Public: `GET /api/health`, `GET /api/matches`, `GET /api/matches/{id}/balls?since=<seq>`, `GET /api/matches/{id}/leaderboard`, `WS /ws?matchId=demo&since=<seq>`.
+- Auth: `POST /api/auth/signup` with `{email, password, name}` creates a `fan`. `POST /api/auth/login` takes `{email, password}`. Both return `{token, user}`. Use the token as `Authorization: Bearer <token>` for protected endpoints.
+- Admin only: `POST /api/matches/{id}/simulate` (triggers a delivery through the shared generator + commit-before-broadcast pipeline).
+- Authenticated: `POST /api/matches/{id}/predictions` with `{innings, over, bucket}` (`over` is 0-based; `bucket` is `0-5`, `6-10`, or `11+`), `GET /api/matches/{id}/predictions/me`.
+- Fan chat: `POST /api/matches/{id}/chat` (`{text}`, auth required, max `5` posts / `10s` per user → `429`, moderated before store/broadcast → `422` blocked, `503` retryable if moderation is unavailable) and `GET /api/matches/{id}/chat?sinceId=<id>&limit=<n>` (public recent history).
+- Ask the match: `POST /api/matches/{id}/ask` (`{question}` → `{"answer":"..."}`). Uses the LLM only to classify into a fixed intent enum (`TOP_SCORER`, `CURRENT_SCORE`, `WICKETS`, `OVERS`, `RUN_RATE`, `UNSUPPORTED`); all numbers are queried via parameterized SQL and formatted in Java with explicit innings scope.
+- AI commentary: generated asynchronously on a bounded background worker from stored ball facts only; delivered as a separate `commentary_updated` WS event keyed by `seq` without modifying the `ball` sequence. Configure `LLM_API_URL`, `LLM_MODEL`, `LLM_API_KEY`, and `LLM_TIMEOUT_MS` in `.env`.
+- Locking: enforced under the same `matches` row lock as delivery generation. Any delivery in an over (including a wide or no-ball) immediately locks predictions for that over. One prediction per user/match/innings/over is enforced by a DB unique constraint.
+- Scoring: completed 6-legal-ball overs are scored once using total runs **including extras** (`10` exact, `3` adjacent, `0` otherwise). If an innings ends partway through an over (10th wicket with fewer than 6 legal balls), pending predictions for that partial over and any unbowled future overs in the innings are marked `void` (`0` pts).
+
+## Testing & Build
+
+```powershell
+Push-Location backend
+.\mvnw.cmd test
+Pop-Location
+
+Push-Location frontend
+npm run build
+Pop-Location
+
+node scripts/fanout-check.mjs --url http://localhost:8080 --match demo --clients 50 --balls 3
+```
+
+## Public Deployment (Fly.io + Neon PostgreSQL)
+
+The repo includes [fly.toml](fly.toml) with idle auto-stop disabled so React, `/api/**`, and `/ws` can share one always-on HTTPS service. Deploy with one Machine because the simulator and WebSocket hub run in the same process.
+
+```powershell
+# 1. Authenticate Fly.io
+flyctl auth login
+
+# 2. Launch without deploying yet (choose a unique app name; skip Fly Postgres if using Neon)
+flyctl launch --no-deploy --copy-config
+
+# 3. Set secrets via Fly (replace placeholders locally; never commit real values)
+flyctl secrets set `
+  SPRING_DATASOURCE_URL="jdbc:postgresql://<neon-host>/<db>?sslmode=require" `
+  SPRING_DATASOURCE_USERNAME="<neon-user>" `
+  SPRING_DATASOURCE_PASSWORD="<neon-password>" `
+  JWT_SECRET="<32+-char-random-secret>" `
+  ADMIN_EMAIL="admin@krikbuzz.local" `
+  ADMIN_PASSWORD="<strong-admin-password>" `
+  ADMIN_DISPLAY_NAME="Demo Admin" `
+  LLM_API_URL="https://api.openai.com/v1/chat/completions" `
+  LLM_MODEL="gpt-4o-mini" `
+  LLM_API_KEY="<llm-api-key>" `
+  WS_ALLOWED_ORIGINS="https://<your-app>.fly.dev"
+
+# 4. Deploy and verify
+flyctl deploy --ha=false --remote-only
+flyctl machine list
+Invoke-RestMethod https://<your-app>.fly.dev/api/health
+node scripts/fanout-check.mjs --url https://<your-app>.fly.dev --match demo --clients 50 --balls 3
+```
+
+Check that `flyctl machine list` shows one app Machine. Confirm that your hosting plan can run continuously through the evaluation window. At a 2.5-second cadence, per-ball commentary can make 34,560 model requests per day. Check your provider's quota and budget for that volume before enabling it on the public app.
+
+## Evaluation and deployment
+
+- **Fan access** — open the app in a private window, choose Sign up, and create a test fan account with an unused email address.
+- **Admin access** — locally, sign in with the demo admin email and password configured in `.env`. For a hosted evaluation, supply dedicated credentials through the evaluator's private channel. Keep administrator credentials out of the public repo.
+- **Feature status** — scoreboard, replay, auth, predictions, leaderboard, chat, commentary, and Ask the Match are implemented. Chat moderation, AI commentary, and Ask the Match require a configured LLM provider. Public deployment and real-provider acceptance checks are pending.
+- **Public deployment** — run one always-on instance of the app image and point it to persistent PostgreSQL. Set the database, JWT, admin, and LLM variables on the host. Serve the app through HTTPS with WebSocket upgrades at `/ws`. Use the same public origin for the UI and API. Once deployed, run the fan-out check against that URL and exercise signup, prediction scoring, chat moderation, and Ask the Match in an incognito window.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, replay flow, and scaling trade-offs.
+
+## AI usage log
+
+| Tool | Use |
+| --- | --- |
+| Antigravity | Generated the main implementation from milestone prompts covering the starter app, live match, auth and predictions, chat, and LLM features. |
+| OpenAI Codex | Structured the milestone prompts, reviewed code against the event contract, corrected signup and leaderboard compatibility and replay behavior, ran local checks, and drafted submission documentation. |
+| Configured LLM provider | At runtime, classifies chat for moderation, generates commentary from stored delivery facts, and selects a supported Ask the Match query. Java reads and formats the answer from stored match data. |
