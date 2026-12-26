@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krikbuzzlive.match.BallEvent;
 import jakarta.annotation.PreDestroy;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -49,6 +50,7 @@ public class WicketPushService {
                     "tag", "wicket-" + ball.matchId() + "-" + ball.seq()
             ));
             long afterId = 0;
+            Map<Integer, Integer> attemptsByStatus = new HashMap<>();
             while (Instant.now().isBefore(ball.createdAt().plusSeconds(60)) && !Thread.currentThread().isInterrupted()) {
                 List<PushSubscriptionRepository.Subscription> subscriptions =
                         repository.nextBatch(ball.matchId(), afterId, SEND_BATCH_SIZE);
@@ -58,13 +60,15 @@ public class WicketPushService {
                 CompletableFuture.allOf(sends.toArray(CompletableFuture[]::new)).get();
                 for (int index = 0; index < subscriptions.size(); index++) {
                     int status = sends.get(index).join();
+                    attemptsByStatus.merge(status, 1, Integer::sum);
                     if (status == 404 || status == 410) repository.removeExpired(subscriptions.get(index));
-                    if (status < 200 || status >= 300) {
-                        log.debug("Wicket alert delivery failed (provider status {})", status);
-                    }
                 }
                 if (subscriptions.size() < SEND_BATCH_SIZE) break;
                 afterId = subscriptions.getLast().id();
+            }
+            if (!attemptsByStatus.isEmpty()) {
+                log.info("Wicket push match={} seq={} provider status counts={} (0 = request failed)",
+                        ball.matchId(), ball.seq(), attemptsByStatus);
             }
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();

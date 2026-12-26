@@ -1,9 +1,13 @@
-const CACHE_NAME = 'krikbuzz-offline-v1';
+const CACHE_NAME = 'krikbuzz-offline-v2';
 const SCORECARD_URL = '/pwa/scorecard.html';
 const OFFLINE_FILES = [SCORECARD_URL, '/pwa/manifest.json', '/pwa/icon-192.png', '/pwa/icon-512.png'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(OFFLINE_FILES)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(OFFLINE_FILES);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
