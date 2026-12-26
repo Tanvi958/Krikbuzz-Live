@@ -659,6 +659,9 @@ export default function App() {
         </div>
 
         <div className="topbar-actions">
+          <a className="btn btn-secondary stadium-link" href="/stadium-momentum.html">
+            Stadium simulator
+          </a>
           <span className={`conn-pill conn-${connState}`} aria-live="polite">
             <span className="conn-dot" aria-hidden="true" />
             {CONNECTION_LABELS[connState]}

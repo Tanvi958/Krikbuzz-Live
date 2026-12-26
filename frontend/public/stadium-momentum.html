@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1f8f2">
+  <title>Krikbuzz Live — Stadium Simulator</title>
+  <script defer src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{color-scheme:light;--ink:#102d23;--muted:#4f685c;--green:#08764f;--line:#d9e8dd;--paper:#fff;--shadow:0 14px 36px #163a2710}
+    *{box-sizing:border-box} body{margin:0;background:radial-gradient(ellipse at 6% 0,#d7f1db,transparent 36rem),#f1f8f2;color:var(--ink);font:500 15px/1.5 system-ui,sans-serif}
+    button{font:inherit;cursor:pointer} button:disabled{cursor:wait;opacity:.6} :focus-visible{outline:3px solid #007fb2;outline-offset:3px}
+    .match-link{text-decoration:none;display:inline-flex;align-items:center;margin-left:auto}
+    .shell{max-width:1300px;margin:auto;padding:clamp(16px,3vw,40px)} .masthead,.section-head,.auto,.card-top,.controls,.legend{display:flex;align-items:center;gap:12px}
+    .masthead{justify-content:space-between;margin-bottom:20px;flex-wrap:wrap} .brand{display:flex;align-items:center;gap:12px}
+    .brand-mark{display:grid;place-items:center;width:44px;height:44px;background:#075d42;border-radius:14px;color:#fff}
+    h1,h2,p{margin:0} h1{font-size:clamp(23px,3.2vw,34px);line-height:1.12;letter-spacing:-.045em} h2{font-size:21px;letter-spacing:-.035em;line-height:1.2}
+    .muted{color:var(--muted)} .eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.105em;font-weight:800;color:var(--muted)}
+    .card{background:var(--paper);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);min-width:0}
+    .score{display:grid;grid-template-columns:minmax(154px,1.4fr) repeat(2,minmax(80px,.63fr)) minmax(135px,1.4fr);margin-bottom:18px;padding:14px 8px}
+    .stat{min-width:0;padding:4px clamp(10px,2vw,22px);border-right:1px solid var(--line)} .stat:last-child{border:0}
+    .num,.ticks,.badge,.chart-label{font-variant-numeric:tabular-nums} .num{display:block;font-size:clamp(25px,4vw,40px);font-weight:800;line-height:1.12;letter-spacing:-.055em}
+    .ticks{display:flex;gap:5px;margin:8px 0 0;padding:0;list-style:none;flex-wrap:wrap} .ticks li{height:25px;min-width:25px;padding:0 3px;display:grid;place-items:center;border-radius:7px;background:#ecf5ef;font-weight:800;font-size:12px}
+    .ticks .four{background:#daf2fc;color:#065d85}.ticks .six{background:#fff0c0;color:#7a4807}.ticks .wicket{background:#fce3e6;color:#9a243a}
+    .layout{display:grid;grid-template-columns:minmax(0,1.82fr) minmax(0,1fr);gap:18px;align-items:start}
+    .section-head{justify-content:space-between;padding:18px 18px 14px} .tag{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 9px;background:#ecf7ef;color:#176144;font-size:11px;font-weight:800;white-space:nowrap}
+    .tag::before{content:"";width:7px;height:7px;background:#1da267;border-radius:50%}.stadium-wrap{position:relative;overflow:hidden;background:#d9efe2;margin:0 10px;border-radius:14px}
+    .stadium,.chart-svg{display:block;width:100%;height:auto}.stadium-note{position:absolute;left:10px;bottom:10px;max-width:90%;background:#ffffffcf;backdrop-filter:blur(10px);border:1px solid #fff;border-radius:9px;padding:4px 8px;color:#1d4836;font-size:11px;font-weight:700}
+    .controls{flex-wrap:wrap;padding:14px 14px 8px;gap:7px}.btn{border:1px solid #cfe1d5;border-radius:11px;padding:9px 12px;background:#f7faf7;color:#174534;font-weight:750;font-size:13px;min-height:42px}
+    .btn:hover:not(:disabled){background:#eaf5ee}.btn.primary{background:#086646;color:#fff;border-color:#086646}.btn.primary:hover:not(:disabled){background:#075439}
+    .auto{justify-content:space-between;padding:4px 14px 14px;flex-wrap:wrap}.switch{display:flex;align-items:center;gap:8px;background:none;color:var(--ink);border:0;padding:5px 0;font-weight:750}
+    .track{width:37px;height:22px;border-radius:20px;background:#a6b8ad;padding:3px;transition:background .18s}.knob{display:block;height:16px;width:16px;background:#fff;border-radius:50%;transition:transform .18s}.switch[aria-checked="true"] .track{background:#08764f}.switch[aria-checked="true"] .knob{transform:translateX(15px)}
+    .outcome{font-size:12px;color:var(--muted)}.momentum{padding-bottom:15px}.badge{font-size:12px;font-weight:800;border:1px solid #d1ecd9;border-radius:10px;padding:8px 10px;margin:0 15px 8px;background:#ecf9f0;color:#146244}
+    .badge.down{background:#fff1e7;border-color:#f8dec9;color:#8b410d}.legend{justify-content:space-between;flex-wrap:wrap;padding:0 15px 8px;font-size:11px;color:var(--muted)}
+    .legend-item{display:inline-flex;gap:5px;align-items:center}.legend-dot{height:8px;width:8px;border-radius:50%;background:#087a56}.legend-dot.bowl{background:#c45f27}
+    .chart-box{position:relative;margin:0 10px}.chart-label{font:700 11px system-ui,sans-serif;fill:#4f685c}.chart-point{cursor:crosshair;outline:none}.chart-point:focus{stroke:#005e84;stroke-width:2;fill:#fff8}
+    .tooltip{position:absolute;z-index:1;background:#102d23;color:white;border-radius:8px;padding:6px 9px;pointer-events:none;white-space:nowrap;font-size:11px;transform:translate(-50%,calc(-100% - 11px))}
+    .model-note{font-size:11px;color:var(--muted);padding:0 15px}.live-ring{transform-box:fill-box;transform-origin:center;animation:pulse 1.65s ease-out infinite}@keyframes pulse{from{opacity:.6;transform:scale(.7)}to{opacity:0;transform:scale(2.1)}}
+    @media(max-width:900px){.layout{grid-template-columns:1fr}} @media(max-width:530px){.score{grid-template-columns:1.35fr .75fr .85fr}.stat:nth-child(3){border:0}.stat:last-child{grid-column:1/-1;margin-top:7px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding-top:8px}.ticks{margin:0}.section-head{padding:14px}.controls .btn{flex:1 1 42%}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body class="antialiased">
+  <main class="shell">
+    <header class="masthead">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none"><path d="M6 18 15 9l3 3-9 9-3-3ZM15 9l4-4m-9 5v4m-3-4v4m-3-4v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="5" r="2" fill="#b4f095"/></svg></span><div><p class="eyebrow">Cricket simulator</p><h1>Krikbuzz Live</h1></div></div>
+      <a class="btn match-link" id="matchLink" href="/">Back to live match</a>
+    </header>
+
+    <section class="card score" aria-label="Live scorecard">
+      <div class="stat"><span class="eyebrow">India batting</span><strong id="score" class="num tabular-nums">0/0</strong></div>
+      <div class="stat"><span class="eyebrow">Overs</span><strong id="overs" class="num">0.0</strong></div>
+      <div class="stat"><span class="eyebrow">Run rate</span><strong id="runRate" class="num">0.00</strong></div>
+      <div class="stat"><span class="eyebrow">Recent balls</span><ol id="ticker" class="ticks" aria-label="Last six deliveries"><li aria-label="No deliveries yet">–</li></ol></div>
+    </section>
+
+    <div class="layout">
+      <section class="card" aria-labelledby="stadiumTitle">
+        <div class="section-head"><h2 id="stadiumTitle">Stadium view</h2><span class="eyebrow" id="innings">Innings 1</span></div>
+        <div class="stadium-wrap select-none">
+          <svg id="stadium" class="stadium" viewBox="0 0 820 510" role="img" aria-labelledby="stadiumArt">
+            <title id="stadiumArt">Sunlit cricket oval with a marked pitch, bat, stumps and animated ball</title>
+            <defs>
+              <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#c7eacb"/><stop offset="1" stop-color="#eff9d7"/></linearGradient>
+              <radialGradient id="grass" cx=".45" cy=".3" r=".7"><stop stop-color="#45b871"/><stop offset="1" stop-color="#0c7c4b"/></radialGradient>
+              <linearGradient id="sand" x1="0" x2="1"><stop stop-color="#e6b876"/><stop offset=".55" stop-color="#fae0a9"/><stop offset="1" stop-color="#dfaa69"/></linearGradient>
+              <linearGradient id="batWood" x2="1" y2="0"><stop stop-color="#c27a3e"/><stop offset=".5" stop-color="#eeaf6e"/><stop offset="1" stop-color="#f8d298"/></linearGradient>
+              <radialGradient id="leather" cx=".3" cy=".25" r=".76"><stop stop-color="#ff7c77"/><stop offset="1" stop-color="#9a1130"/></radialGradient>
+              <pattern id="mow" width="110" height="140" patternUnits="userSpaceOnUse" patternTransform="rotate(-15)"><rect width="55" height="140" fill="#adf899" opacity=".18"/><rect x="55" width="55" height="140" fill="#135a35" opacity=".07"/></pattern>
+              <pattern id="seats" width="12" height="11" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.7" fill="#f9f5d0"/><circle cx="9" cy="8" r="1.5" fill="#85d5c3"/><circle cx="4" cy="9" r="1" fill="#b8a873"/></pattern>
+            </defs>
+            <rect width="820" height="510" fill="url(#sky)"/>
+            <ellipse cx="415" cy="289" rx="393" ry="196" fill="#234c2e" opacity=".17"/>
+            <ellipse cx="410" cy="256" rx="400" ry="223" fill="#f7fcf3" stroke="#bdd3c0" stroke-width="3"/>
+            <ellipse cx="410" cy="253" rx="384" ry="211" fill="#557a66"/>
+            <ellipse cx="410" cy="253" rx="384" ry="211" fill="url(#seats)" opacity=".75"/>
+            <g fill="none" stroke="#e8f0df" opacity=".48"><ellipse cx="410" cy="253" rx="375" ry="202"/><ellipse cx="410" cy="253" rx="366" ry="195"/><ellipse cx="410" cy="253" rx="357" ry="188"/></g>
+            <ellipse cx="410" cy="253" rx="352" ry="183" fill="#edf6dc"/>
+            <ellipse cx="410" cy="253" rx="345" ry="176" fill="url(#grass)"/>
+            <ellipse cx="410" cy="253" rx="345" ry="176" fill="url(#mow)"/>
+            <ellipse cx="410" cy="253" rx="320" ry="159" fill="none" stroke="#faffed" stroke-width="3"/>
+            <ellipse cx="410" cy="253" rx="159" ry="103" fill="none" stroke="#dcf5d9" stroke-width="2" stroke-dasharray="4 6" opacity=".9"/>
+            <path id="crowdWave" d="M29 253a381 207 0 1 1 762 0a381 207 0 1 1-762 0" pathLength="100" fill="none" stroke="#d5faff" stroke-width="7" stroke-linecap="round" stroke-dasharray="17 83" opacity="0"/>
+            <path d="M370 146h72l30 222H351Z" fill="#2e6a43" opacity=".27" transform="translate(6 6)"/>
+            <path d="M370 146h72l30 222H351Z" fill="url(#sand)" stroke="#d2a169" stroke-width="1.5"/>
+            <path d="M381 150 365 364m67-214 26 214" stroke="#f5d49b" stroke-width="1.2" opacity=".55"/>
+            <path d="M369 166h76m-72-7h66m-55-11-3 36m48-36 4 36m-77 156h112m-108 10h104m-89-27-4 43m70-43 5 43" fill="none" stroke="#fff9e9" stroke-width="2.2"/>
+            <g id="stumps" stroke="#8d4b2b" stroke-linecap="round">
+              <path d="M401 337l25 9m-17-9 25 9m-17-9 25 9" stroke="#7e6045" opacity=".24" stroke-width="5"/>
+              <path d="M401 335v-26m8 26v-27m8 27v-26" stroke-width="4.7"/>
+              <path d="M400 333v-23m8 23v-24m8 24v-23" stroke="#f8cd90" stroke-width="2"/>
+              <path id="bailOne" d="M399 308h10" stroke="#f4c07a" stroke-width="3.5"/>
+              <path id="bailTwo" d="M410 308h9" stroke="#f4c07a" stroke-width="3.5"/>
+            </g>
+            <g id="bat">
+              <path d="M446 284l-8 17" stroke="#6b3d2b" stroke-linecap="round" stroke-width="5.5"/>
+              <path d="M446 285l-5 9" stroke="#e5cfad" stroke-linecap="round" stroke-width="2.5"/>
+              <path d="M436 298l8 4-15 29q-6 6-12-1l-2-3Z" fill="url(#batWood)" stroke="#94633f" stroke-width="1.5"/>
+              <path d="M438 303l-15 25" stroke="#ffe2ae" stroke-width="1.5" stroke-linecap="round"/>
+            </g>
+            <path id="tracerHalo" fill="none" stroke-linecap="round" opacity="0"/>
+            <path id="tracer" pathLength="100" fill="none" stroke-linecap="round" opacity="0"/>
+            <ellipse id="ballShadow" cx="404" cy="147" rx="6" ry="2.8" fill="#103221" opacity=".25"/>
+            <g id="cricketBall" transform="translate(404 128)"><circle r="7" fill="url(#leather)" stroke="#7e0d29" stroke-width=".8"/><path d="M-5.5-3Q0 1 5.5 2.5M-5.5-1.5Q0 2.4 4.5 3.7" fill="none" stroke="#fff1e0" stroke-width=".85" stroke-linecap="round"/></g>
+            <circle id="impact" cx="409" cy="317" r="1" fill="#ff4d62" opacity="0"/>
+            <g id="particles" aria-hidden="true"></g>
+            <g id="stadiumBadge" opacity="0" text-anchor="middle"><rect id="badgeFill" x="-40" y="-19" width="80" height="38" rx="13"/><text id="badgeText" y="7" fill="white" font-size="22" font-weight="900" font-family="system-ui,sans-serif"></text></g>
+          </svg>
+          <div class="stadium-note">Bowler’s end → batting crease</div>
+        </div>
+        <div class="controls">
+          <button class="btn primary delivery" id="bowl" type="button">Bowl Next Ball</button>
+          <button class="btn delivery" data-outcome="4" type="button">Trigger 4</button>
+          <button class="btn delivery" data-outcome="6" type="button">Trigger 6</button>
+          <button class="btn delivery" data-outcome="W" type="button">Trigger Wicket</button>
+        </div>
+        <div class="auto">
+          <button class="switch" type="button" role="switch" aria-checked="false" id="auto"><span class="track" aria-hidden="true"><span class="knob"></span></span>Auto-Play Live</button>
+          <p class="outcome" id="outcome" role="status">Ready for the first ball.</p>
+        </div>
+      </section>
+
+      <section class="card momentum" aria-labelledby="momentumTitle">
+        <div class="section-head"><div><p class="eyebrow">Win probability</p><h2 id="momentumTitle">Momentum worm</h2></div><strong id="probability" class="num">50%</strong></div>
+        <p id="summary" class="badge" aria-live="polite">Even start · awaiting first delivery</p>
+        <div class="legend"><span class="legend-item"><i class="legend-dot"></i> India batting</span><span class="legend-item"><i class="legend-dot bowl"></i> Australia bowling</span></div>
+        <div class="chart-box" id="chartBox">
+          <svg class="chart-svg" viewBox="0 0 400 252" role="group" aria-label="India win probability by delivery. Focus a point for details.">
+            <defs>
+              <linearGradient id="wormFill" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="210">
+                <stop stop-color="#13a678" stop-opacity=".4"/><stop offset=".5" stop-color="#9fe3ca" stop-opacity=".25"/><stop offset=".5" stop-color="#ffc783" stop-opacity=".29"/><stop offset="1" stop-color="#f99e62" stop-opacity=".48"/>
+              </linearGradient>
+              <linearGradient id="wormStroke" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="210">
+                <stop stop-color="#057d70"/><stop offset=".5" stop-color="#0a875f"/><stop offset=".5" stop-color="#c56623"/><stop offset="1" stop-color="#a83834"/>
+              </linearGradient>
+            </defs>
+            <rect x="43" y="16" width="335" height="194" rx="8" fill="#f4faf6"/>
+            <path d="M43 16h335M43 64.5h335M43 161.5h335M43 210h335" stroke="#e0ece3"/>
+            <path d="M43 113h335" stroke="#93ac9d" stroke-dasharray="5 5"/>
+            <g class="chart-label" text-anchor="end"><text x="37" y="20">100%</text><text x="37" y="117">50%</text><text x="37" y="214">0%</text></g>
+            <path id="area" fill="url(#wormFill)"/>
+            <path id="curve" fill="none" stroke="url(#wormStroke)" stroke-width="3" stroke-linecap="round"/>
+            <g id="liveDot" pointer-events="none"><circle class="live-ring" r="7" fill="#087a56"/><circle r="5" fill="#087a56" stroke="white" stroke-width="1.7"/></g>
+            <g id="points"></g>
+            <g class="chart-label"><text id="chartStart" x="43" y="232">0.0 ov</text><text id="chartEnd" x="378" y="232" text-anchor="end">0.0 ov</text></g>
+          </svg>
+          <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+        </div>
+        <p class="model-note">Simulated estimate from recent balls and wickets.</p>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const byId = (id) => document.getElementById(id);
+    if (location.protocol === 'file:') {
+      byId('matchLink').href = 'https://krikbuzz-live-3pci.onrender.com/';
+    }
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const motionReduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const elements = Object.fromEntries(['score','overs','runRate','ticker','innings','outcome','auto','stadium','bat',
+      'cricketBall','ballShadow','bailOne','bailTwo','impact','tracer','tracerHalo','crowdWave','stadiumBadge','badgeFill',
+      'badgeText','particles','summary','probability','curve','area','liveDot','points','chartStart','chartEnd','tooltip','bowl']
+      .map((id) => [id, byId(id)]));
+    const deliveryButtons = [...document.querySelectorAll('.delivery')];
+    const outcomes = {
+      0: { label: 'Dot ball', chip: '•', weight: 32, delta: -2, x: 471, y: 324 },
+      1: { label: 'Single', chip: '1', weight: 26, delta: 1, x: 529, y: 315 },
+      2: { label: 'Two runs', chip: '2', weight: 15, delta: 3, x: 546, y: 253 },
+      4: { label: 'Four', chip: '4', weight: 15, delta: 9, badge: '4!', color: '#006995', css: 'four', x: 716, y: 291 },
+      6: { label: 'Six', chip: '6', weight: 7, delta: 14, badge: 'SIX!', color: '#8c4d10', css: 'six', x: 761, y: 164 },
+      W: { label: 'Wicket', chip: 'W', weight: 5, delta: -18, badge: 'OUT!', color: '#a82741', css: 'wicket', x: 420, y: 327 },
+    };
+    const initialPoint = () => ({ over: '0.0', label: 'Innings start', value: 50 });
+    const state = { runs: 0, wickets: 0, balls: 0, innings: 1, recent: [], history: [initialPoint()], busy: false, autoTimer: null };
+    const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+    const overLabel = () => Math.floor(state.balls / 6) + '.' + state.balls % 6;
+    const lerp = (a,b,t) => a + (b - a) * t;
+    const eased = (t) => 1 - (1 - t) ** 2;
+    const attr = (element, attributes) => Object.entries(attributes).forEach(([key,value]) => element.setAttribute(key,value));
+    const round = Math.round;
+
+    function randomOutcome() {
+      let ticket = 100 * Math.random();
+      for (const [kind, item] of Object.entries(outcomes)) {
+        ticket -= item.weight;
+        if (ticket < 0) return kind;
+      }
+      return '0';
+    }
+
+    function updateScore(kind) {
+      const item = outcomes[kind];
+      state.balls++;
+      state.runs += kind === 'W' ? 0 : Number(kind);
+      state.wickets += Number(kind === 'W');
+      state.recent.push(item);
+      const last = state.history.at(-1).value;
+      const delta = item.delta - (last - 50) * .08;
+      state.history.push({ over: overLabel(), label: item.label, value: clamp(round(last + delta), 3, 97) });
+      renderScore();
+      renderChart();
+      const ended = state.balls === 120 || state.wickets === 10;
+      elements.outcome.textContent = item.label + ' · India ' + state.runs + '/' + state.wickets + ' (' + overLabel() + ' ov)'
+        + (ended ? ' · Innings complete' : '');
+    }
+
+    function renderScore() {
+      elements.score.textContent = state.runs + '/' + state.wickets;
+      elements.overs.textContent = overLabel();
+      elements.runRate.textContent = (state.balls ? state.runs * 6 / state.balls : 0).toFixed(2);
+      elements.innings.textContent = 'Innings ' + state.innings;
+      const ticks = state.recent.slice(-6).map((item) => {
+        const li = document.createElement('li');
+        li.textContent = item.chip;
+        li.setAttribute('aria-label', item.label);
+        if (item.css) li.className = item.css;
+        return li;
+      });
+      elements.ticker.replaceChildren(...ticks);
+      if (!ticks.length) elements.ticker.innerHTML = '<li aria-label="No deliveries yet">–</li>';
+    }
+
+    function renderChart() {
+      const visible = state.history.slice(-19);
+      const current = visible.at(-1);
+      const points = visible.map((point, index) => ({
+        ...point, x: 43 + 335 * index / Math.max(visible.length - 1, 4), y: 210 - 1.94 * point.value
+      }));
+      const last = points.at(-1);
+      const line = points.slice(1).reduce((path, point, index) => {
+        const previous = points[index];
+        const mid = (point.x + previous.x) / 2;
+        return path + ' C' + mid + ' ' + previous.y + ' ' + mid + ' ' + point.y + ' ' + point.x + ' ' + point.y;
+      }, 'M' + points[0].x + ' ' + points[0].y);
+      attr(elements.curve, { d: line });
+      attr(elements.area, { d: line + ' L' + last.x + ' 113 L43 113 Z' });
+      attr(elements.liveDot, { transform: 'translate(' + last.x + ' ' + last.y + ')' });
+      for (const dot of elements.liveDot.children) attr(dot, { fill: current.value >= 50 ? '#087a56' : '#c45f27' });
+      elements.chartStart.textContent = visible[0].over + ' ov';
+      elements.chartEnd.textContent = current.over + ' ov';
+      elements.probability.textContent = current.value + '%';
+      const baselineIndex = Math.max(0, state.history.length - 7);
+      const change = current.value - state.history[baselineIndex].value;
+      const segment = Math.min(6, state.balls);
+      const label = current.label === 'Wicket' ? '⚡ Bowling Strike!'
+        : change >= 7 ? '🔥 Batting Surge' : change <= -7 ? 'Bowling pressure' : 'Momentum balanced';
+      elements.summary.classList.toggle('down', change < 0 || current.label === 'Wicket');
+      const ballChange = current.value - (state.history.at(-2)?.value ?? 50);
+      elements.summary.textContent = current.label === 'Wicket' ? label + ' · ' + ballChange + ' pts this ball'
+        : segment ? label + ' · ' + (change > 0 ? '+' : '') + change + ' pts in last ' + segment
+          + (segment === 1 ? ' ball' : ' balls') : 'Even start · awaiting first delivery';
+
+      const focusedOver = document.activeElement?.dataset.over;
+      elements.tooltip.hidden = true;
+      elements.points.replaceChildren(...points.map((point) => {
+        const hit = document.createElementNS(svgNS, 'circle');
+        const details = point.over + ' ov · ' + point.label + ' · India ' + point.value + '%';
+        attr(hit, { cx: point.x, cy: point.y, r: 10, fill: 'transparent', tabindex: '0', role: 'img', 'aria-label': details });
+        hit.classList.add('chart-point');
+        hit.dataset.over = point.over;
+        const show = () => {
+          const tooltip = elements.tooltip;
+          tooltip.textContent = details;
+          tooltip.hidden = false;
+          const available = byId('chartBox').clientWidth;
+          const half = tooltip.offsetWidth / 2;
+          tooltip.style.left = clamp(point.x / 400 * available, half, available - half) + 'px';
+          tooltip.style.top = Math.max(31, point.y / 252 * tooltip.parentElement.clientHeight) + 'px';
+        };
+        const hide = () => { elements.tooltip.hidden = true; };
+        hit.addEventListener('mouseenter', show);
+        hit.addEventListener('focus', show);
+        hit.addEventListener('pointerdown', show);
+        hit.addEventListener('mouseleave', hide);
+        hit.addEventListener('blur', hide);
+        return hit;
+      }));
+      if (focusedOver) {
+        const hits = [...elements.points.children];
+        (hits.find((hit) => hit.dataset.over === focusedOver) || hits[0])?.focus({ preventScroll: true });
+      }
+    }
+
+    function resetEffects() {
+      attr(elements.bat, { transform: '' });
+      attr(elements.cricketBall, { transform: 'translate(404 128)', opacity: 1 });
+      attr(elements.ballShadow, { cx: 404, cy: 147, opacity: .25 });
+      attr(elements.bailOne, { transform: '' });
+      attr(elements.bailTwo, { transform: '' });
+      for (const part of [elements.impact, elements.tracer, elements.tracerHalo, elements.crowdWave, elements.stadiumBadge]) {
+        attr(part, { opacity: 0 });
+      }
+      elements.particles.replaceChildren();
+    }
+
+    function paintDelivery(kind, progress, motes, boundaryPathLength) {
+      const item = outcomes[kind];
+      const contact = .44;
+      const struck = progress >= contact;
+      const t = clamp((progress - contact) / .45, 0, 1);
+      const u = progress / contact;
+      let x, y, groundY, spin;
+      if (!struck) {
+        x = lerp(404, kind === 'W' ? 409 : 429, u);
+        groundY = lerp(145, 325, u);
+        const bounce = Math.sin(Math.PI * clamp((u - .67) / .33, 0, 1)) * 14;
+        y = groundY - 17 * (1 - u) - bounce;
+        spin = 360 * u;
+      } else {
+        x = lerp(kind === 'W' ? 409 : 429, item.x, eased(t));
+        groundY = lerp(325, item.y, eased(t));
+        if (boundaryPathLength) {
+          const point = elements.tracer.getPointAtLength(boundaryPathLength * eased(t));
+          x = point.x;
+          y = point.y;
+        } else {
+          y = groundY - 36 * t * (1 - t);
+        }
+        spin = 360 + 710 * t;
+      }
+      attr(elements.cricketBall, { transform: 'translate(' + x + ' ' + y + ') rotate(' + spin + ')', opacity: progress > .92 ? (1 - progress) / .08 : 1 });
+      attr(elements.ballShadow, { cx: x + 4, cy: groundY + 6, opacity: progress > .9 ? .12 : .24 });
+      const swing = clamp((progress - .26) / .54, 0, 1);
+      attr(elements.bat, { transform: 'rotate(' + (-32 * Math.sin(Math.PI * swing * 2) + 70 * Math.sin(Math.PI * swing) * swing) + ' 446 284)' });
+      if (!struck) return;
+      if (kind === '4' || kind === '6') {
+        const color = kind === '6' ? '#ffca48' : '#4ceeff';
+        const fade = 1 - .7 * Math.max(0, (progress - .75) / .25);
+        attr(elements.tracer, { stroke: color, 'stroke-width': 3.5, 'stroke-dasharray': '100', 'stroke-dashoffset': 100 * (1 - eased(t)), opacity: fade });
+        attr(elements.tracerHalo, { pathLength: 100, stroke: color, 'stroke-width': 11, 'stroke-dasharray': '100', 'stroke-dashoffset': 100 * (1 - eased(t)), opacity: fade * .28 });
+      }
+      if (kind === '4') attr(elements.crowdWave, { 'stroke-dashoffset': -100 * t, opacity: Math.sin(Math.PI * t) * .85 });
+      if (kind === 'W') {
+        attr(elements.impact, { r: 10 + 39 * t, opacity: .68 * (1 - t) });
+        attr(elements.bailOne, { transform: 'translate(' + (-60 * t) + ' ' + (-45 * Math.sin(Math.PI * t) + 31 * t) + ') rotate(' + (-440 * t) + ' 404 308)' });
+        attr(elements.bailTwo, { transform: 'translate(' + (53 * t) + ' ' + (-54 * Math.sin(Math.PI * t) + 25 * t) + ') rotate(' + (480 * t) + ' 414 308)' });
+      }
+      if (item.badge) {
+        const labelProgress = clamp((progress - (kind === '6' ? .64 : .49)) / .28, 0, 1);
+        attr(elements.stadiumBadge, { transform: 'translate(' + clamp(item.x - 20, 100, 730) + ' ' + (Math.min(item.y, 281) - 48 * labelProgress) + ')', opacity: labelProgress * Math.min(1, (1 - progress) * 8) });
+      }
+      const burst = clamp((progress - (kind === '6' ? .63 : contact)) / .32, 0, 1);
+      for (const [index, mote] of motes.entries()) {
+        const angle = index * 2.39996;
+        const radius = (kind === '6' ? 60 : 22) * eased(burst);
+        const originX = kind === '6' ? 706 : 426;
+        const originY = kind === '6' ? 161 : 322;
+        attr(mote, { cx: originX + Math.cos(angle) * radius, cy: originY + Math.sin(angle) * radius + 22 * burst ** 2,
+          opacity: burst > 0 ? .86 * (1 - burst) : 0 });
+      }
+    }
+
+    function bowl(kind) {
+      if (state.busy) return;
+      if (state.balls === 120 || state.wickets === 10) {
+        Object.assign(state, { runs: 0, wickets: 0, balls: 0, innings: state.innings + 1, recent: [], history: [initialPoint()] });
+        renderScore();
+        renderChart();
+      }
+      state.busy = true;
+      for (const button of deliveryButtons) button.disabled = true;
+      resetEffects();
+      const item = outcomes[kind];
+      elements.badgeText.textContent = item.badge || '';
+      attr(elements.badgeFill, { fill: item.color || '#086646' });
+      const count = kind === '6' ? 20 : item.badge ? 0 : 8;
+      const colors = ['#ffc640', '#fff4c9', '#ef6d6f', '#3ccfb5', '#1f91c4'];
+      const motes = Array.from({ length: count }, (_, i) => {
+        const mote = document.createElementNS(svgNS, 'circle');
+        attr(mote, { r: kind === '6' ? 2 + i % 3 : 2 + i % 4, fill: kind === '6' ? colors[i % colors.length] : '#f5d6a0', opacity: 0 });
+        elements.particles.append(mote);
+        return mote;
+      });
+      const finish = () => {
+        resetEffects();
+        state.busy = false;
+        for (const button of deliveryButtons) button.disabled = false;
+      };
+      if (motionReduced.matches) {
+        updateScore(kind);
+        finish();
+        return;
+      }
+      let boundaryPathLength = 0;
+      if (kind === '4' || kind === '6') {
+        const route = kind === '6' ? 'M429 325 Q558 50 761 164' : 'M429 325 Q551 305 716 291';
+        attr(elements.tracer, { d: route });
+        attr(elements.tracerHalo, { d: route });
+        boundaryPathLength = elements.tracer.getTotalLength();
+      }
+      let start, scored = false;
+      function frame(now) {
+        start ??= now;
+        const t = Math.min(1, (now - start) / 1660);
+        if (t >= .44 && !scored) {
+          scored = true;
+          updateScore(kind);
+        }
+        paintDelivery(kind, t, motes, boundaryPathLength);
+        if (t < 1) requestAnimationFrame(frame);
+        else finish();
+      }
+      requestAnimationFrame(frame);
+    }
+
+    elements.bowl.addEventListener('click', () => bowl(randomOutcome()));
+    for (const button of document.querySelectorAll('[data-outcome]')) {
+      button.addEventListener('click', () => bowl(button.dataset.outcome));
+    }
+    elements.auto.addEventListener('click', () => {
+      const enabled = state.autoTimer === null;
+      elements.auto.setAttribute('aria-checked', String(enabled));
+      if (enabled) {
+        if (!state.busy) bowl(randomOutcome());
+        state.autoTimer = setInterval(() => bowl(randomOutcome()), 3000);
+      } else {
+        clearInterval(state.autoTimer);
+        state.autoTimer = null;
+      }
+    });
+    renderScore();
+    renderChart();
+  </script>
+</body>
+</html>

@@ -56,6 +56,10 @@
   flex-wrap: wrap;
 }
 
+.stadium-link {
+  text-decoration: none;
+}
+
 .conn-pill {
   display: inline-flex;
   align-items: center;
