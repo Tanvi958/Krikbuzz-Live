@@ -5,6 +5,7 @@ import WicketAlerts from './WicketAlerts.jsx';
 import { buildWebSocketUrl, formatBallChip, formatDeliveryPause, ordinal } from './utils/live.js';
 
 const MAX_DISPLAYED_BALLS = 80;
+const PHONE_FEED_PREVIEW = 8;
 const MAX_CHAT_MESSAGES = 100;
 const MAX_BACKOFF_MS = 10000;
 const HEARTBEAT_INTERVAL_MS = 30000;
@@ -38,6 +39,7 @@ function getAuthHeaders(token) {
 export default function App() {
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
+  const [showOlderBalls, setShowOlderBalls] = useState(false);
   const [connState, setConnState] = useState('loading');
   const [errorMsg, setErrorMsg] = useState(null);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
@@ -800,11 +802,24 @@ export default function App() {
               </div>
             </section>
 
+            <nav className="match-shortcuts" aria-label="Match sections">
+              <a href="#ball-feed">Feed</a>
+              <a href="#predictions">Predict</a>
+              <a href="#leaderboard">Leaderboard</a>
+              <a href="#ask-match">Ask</a>
+              <a href="#fan-chat">Chat</a>
+            </nav>
+
             <div className="content-grid">
-              <section className="panel feed-panel" aria-label="Ball by ball commentary">
+              <section id="ball-feed" className="panel feed-panel" aria-label="Ball by ball commentary" tabIndex={-1}>
                 <div className="feed-header">
                   <h2>Ball-by-ball feed</h2>
-                  <span className="feed-count">{balls.length} shown</span>
+                  <span className="feed-count desktop-feed-count">{balls.length} shown</span>
+                  <span className="feed-count mobile-feed-count">
+                    {showOlderBalls || balls.length <= PHONE_FEED_PREVIEW
+                      ? `${balls.length} shown`
+                      : `${PHONE_FEED_PREVIEW} of ${balls.length} shown`}
+                  </span>
                 </div>
 
                 {connState === 'loading' && balls.length === 0 && (
@@ -824,12 +839,12 @@ export default function App() {
                 )}
 
                 {balls.length > 0 && (
-                  <ul className="ball-list">
+                  <ul id="delivery-list" className={`ball-list${showOlderBalls ? '' : ' is-compact'}`}>
                     {balls.map((ball, index) => {
                       const chip = formatBallChip(ball);
                       const pause = formatDeliveryPause(balls[index + 1], ball);
                       return (
-                        <li key={ball.seq}>
+                        <li key={ball.seq} className={index >= PHONE_FEED_PREVIEW ? 'older-delivery' : undefined}>
                           <div className="ball-row">
                             <div className="ball-left">
                               <span className="ball-over">
@@ -859,6 +874,17 @@ export default function App() {
                       );
                     })}
                   </ul>
+                )}
+                {balls.length > PHONE_FEED_PREVIEW && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary feed-expand"
+                    aria-expanded={showOlderBalls}
+                    aria-controls="delivery-list"
+                    onClick={() => setShowOlderBalls((shown) => !shown)}
+                  >
+                    {showOlderBalls ? 'Show fewer deliveries' : 'Show older deliveries'}
+                  </button>
                 )}
               </section>
 
@@ -970,7 +996,7 @@ export default function App() {
                   )}
                 </section>
 
-                <section className="panel side-card" aria-label="Over predictions">
+                <section id="predictions" className="panel side-card" aria-label="Over predictions" tabIndex={-1}>
                   <div className="card-head">
                     <h2>Predict runs</h2>
                     <span className="open-pill">
@@ -1043,7 +1069,7 @@ export default function App() {
                   )}
                 </section>
 
-                <section className="panel side-card" aria-label="Leaderboard">
+                <section id="leaderboard" className="panel side-card" aria-label="Leaderboard" tabIndex={-1}>
                   <div className="card-head">
                     <h2>Leaderboard</h2>
                     <button
@@ -1075,7 +1101,7 @@ export default function App() {
                   )}
                 </section>
 
-                <section className="panel side-card" aria-label="Ask the Match">
+                <section id="ask-match" className="panel side-card" aria-label="Ask the Match" tabIndex={-1}>
                   <div className="card-head">
                     <h2>Ask the match</h2>
                     <span className="ai-tag">Grounded</span>
@@ -1125,7 +1151,7 @@ export default function App() {
                   </div>
                 </section>
 
-                <section className="panel side-card" aria-label="Fan chat">
+                <section id="fan-chat" className="panel side-card" aria-label="Fan chat" tabIndex={-1}>
                   <div className="card-head">
                     <h2>Fan chat</h2>
                     <span className="feed-count">{chatMessages.length} msgs</span>

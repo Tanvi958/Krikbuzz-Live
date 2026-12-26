@@ -26,6 +26,10 @@ flowchart LR
 | `predictions` | One row per user, match, innings, and over. Settled rows store the observed runs and points, which the match leaderboard aggregates. |
 | `chat_messages` | Approved text and sender display name. The match and message ID index supports recent history. |
 
+## Mobile-first match centre
+
+The scoreboard comes first in a single-column layout on phones. Section links below the score jump to the feed, predictions, leaderboard, Ask the Match, or chat. The phone feed starts with eight deliveries and can expand to show all 80 recent deliveries. Wider screens place the full feed alongside the match controls.
+
 ## Delivery and reconnect
 
 1. The scheduler or admin trigger uses the same delivery service. The transaction locks the match row, assigns the next sequence, stores the ball and score, and settles any completed over. Wides and no-balls add runs without adding a legal ball. Innings can roll over while the sequence keeps increasing.
