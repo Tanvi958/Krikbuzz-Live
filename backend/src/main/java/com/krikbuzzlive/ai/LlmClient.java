@@ -25,6 +25,10 @@ public interface LlmClient {
 
     boolean isConfigured();
 
+    default boolean isInteractiveOnly() {
+        return false;
+    }
+
     /**
      * Moderates fan chat text before persistence or broadcast.
      * Throws LlmUnavailableException if the provider is unconfigured, times out, or fails.

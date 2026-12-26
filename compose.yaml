@@ -40,6 +40,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-5000}
+      LLM_REQUEST_PROFILE: ${LLM_REQUEST_PROFILE:-default}
 
 volumes:
   postgres_data:

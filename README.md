@@ -97,8 +97,8 @@ flyctl secrets set `
   ADMIN_EMAIL="admin@krikbuzz.local" `
   ADMIN_PASSWORD="<strong-admin-password>" `
   ADMIN_DISPLAY_NAME="Demo Admin" `
-  LLM_API_URL="https://api.openai.com/v1/chat/completions" `
-  LLM_MODEL="gpt-4o-mini" `
+  LLM_API_URL="<provider-chat-completions-url>" `
+  LLM_MODEL="<provider-model-id>" `
   LLM_API_KEY="<llm-api-key>" `
   WS_ALLOWED_ORIGINS="https://<your-app>.fly.dev"
 
@@ -110,6 +110,21 @@ node scripts/fanout-check.mjs --url https://<your-app>.fly.dev --match demo --cl
 ```
 
 Check that `flyctl machine list` shows one app Machine. Confirm that your hosting plan can run continuously through the evaluation window. At a 2.5-second cadence, per-ball commentary can make 34,560 model requests per day. Check your provider's quota and budget for that volume before enabling it on the public app.
+
+## Groq Free preview
+
+Set the following variables under the web service's **Environment** settings. Supply the API key as a secret through the hosting dashboard.
+
+```dotenv
+LLM_REQUEST_PROFILE=groq-free
+LLM_API_URL=https://api.groq.com/openai/v1/chat/completions
+LLM_MODEL=openai/gpt-oss-20b
+LLM_API_KEY=
+```
+
+The free profile uses Groq's low-reasoning chat request format. It allows a combined 10 model requests per rolling minute and 100 per rolling day in the single app process, subject to any lower provider limit. It reserves all calls for fan chat moderation and Ask the Match. The scoreboard and existing delivery text continue, while new deliveries receive no AI commentary in this profile. If Groq is unavailable or the budget is exhausted, chat stays unpublished and the UI reports a retryable error.
+
+Validate with one benign chat message, one clearly abusive test message, a supported match question, and an unsupported question. Check that the WebSocket still delivers balls during those requests.
 
 ## Evaluation and deployment
 

@@ -72,7 +72,7 @@ public class CommentaryWorker {
      * so slow LLM responses can never delay live deliveries.
      */
     public boolean enqueue(BallEvent ball) {
-        if (!enabled || ball == null) {
+        if (!enabled || ball == null || llmClient.isInteractiveOnly()) {
             return false;
         }
         if (!llmClient.isConfigured()) {
