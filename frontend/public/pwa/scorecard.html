@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0e5c3e" />
+  <link rel="manifest" href="/pwa/manifest.json" />
+  <title>Offline Scorecard · Krikbuzz Live</title>
+  <style>
+    :root { color-scheme: light; font: 100%/1.5 system-ui, sans-serif; color: #13221c; background: #f4f7f5; }
+    body { margin: 0; }
+    header { background: #0e5c3e; color: white; padding: 1rem max(1rem, calc((100% - 42rem)/2)); font-weight: 700; }
+    main { max-width: 42rem; margin: 0 auto; padding: 1.25rem; }
+    h1 { margin: 0 0 .4rem; line-height: 1.2; }
+    section { background: white; border: 1px solid #d7e1da; border-radius: 1rem; padding: 1rem 1.25rem; margin: 1.25rem 0; }
+    #score { font-size: clamp(2rem, 7vw, 3.5rem); line-height: 1.2; font-variant-numeric: tabular-nums; }
+    #status { color: #4b5e55; }
+    ul { padding-left: 1.25rem; }
+    li { margin: .45rem 0; }
+    a { display: inline-block; color: white; background: #0e5c3e; padding: .6rem .9rem; border-radius: .5rem; }
+    a:focus-visible { outline: 3px solid #13221c; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <header>Krikbuzz Live</header>
+  <main>
+    <h1>Offline scorecard</h1>
+    <p id="status" role="status">No score has been saved on this device yet. Visit the live match with an internet connection first.</p>
+    <section id="card" aria-labelledby="title" hidden>
+      <h2 id="title"></h2>
+      <p id="teams"></p>
+      <strong id="score"></strong>
+      <p id="details"></p>
+      <div id="deliveries" hidden>
+        <h3>Recent deliveries</h3>
+        <ul id="recent"></ul>
+      </div>
+    </section>
+    <a href="/">Reconnect to live match</a>
+  </main>
+  <script>
+    function restoreScorecard() {
+      let saved;
+      try {
+        saved = JSON.parse(localStorage.getItem('krikbuzz_scorecard_v1'));
+      } catch {
+        return;
+      }
+      if (!saved || !Number.isInteger(saved.lastSeq)) return;
+
+      const element = (id) => document.getElementById(id);
+      const updatedAt = new Date(saved.updatedAt);
+      element('status').textContent = Number.isNaN(updatedAt.getTime())
+        ? 'Saved on this device. The live connection is unavailable.'
+        : `Last updated ${updatedAt.toLocaleString()}. The live connection is unavailable.`;
+      element('title').textContent = saved.title;
+      element('teams').textContent = `${saved.teamBatting} vs ${saved.teamBowling}`;
+      element('score').textContent = `${saved.runs}/${saved.wickets}`;
+      element('details').textContent = `Innings ${saved.currentInnings} · ${saved.overs} overs · Run rate ${Number(saved.runRate).toFixed(2)} · Ball #${saved.lastSeq}`;
+      for (const ball of saved.recent || []) {
+        const item = document.createElement('li');
+        item.textContent = `${ball.over} · ${ball.label} · ${ball.commentary}`;
+        element('recent').append(item);
+      }
+      element('deliveries').hidden = !element('recent').children.length;
+      element('card').hidden = false;
+    }
+    restoreScorecard();
+  </script>
+</body>
+</html>

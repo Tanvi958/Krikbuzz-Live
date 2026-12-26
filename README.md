@@ -133,6 +133,14 @@ Validate with one benign chat message, one clearly abusive test message, a suppo
 - **Feature status** — scoreboard, replay, auth, predictions, leaderboard, chat, commentary, and Ask the Match are implemented. Chat moderation, AI commentary, and Ask the Match require a configured LLM provider. Public deployment and real-provider acceptance checks are pending.
 - **Public deployment** — run one always-on instance of the app image and point it to persistent PostgreSQL. Set the database, JWT, admin, and LLM variables on the host. Serve the app through HTTPS with WebSocket upgrades at `/ws`. Use the same public origin for the UI and API. Once deployed, run the fan-out check against that URL and exercise signup, prediction scoring, chat moderation, and Ask the Match in an incognito window.
 
+### Bonus demo: offline scorecard
+
+Open the deployed HTTPS app and wait for the first score and ball feed. From a browser that supports installing web apps, use its Install app menu if you want to open it as a standalone app. Turn off the network and reload the same URL. The offline scorecard shows the most recently saved score, update time, and up to 12 deliveries. Turn the network back on and select **Reconnect to live match**. The offline card only stores public score data on the device.
+
+### Bonus demo: voice questions
+
+In a browser with Web Speech recognition, choose **Speak question** in Ask the Match, allow microphone access, and say “What is the current score?” Review the transcript and choose **Ask**. Krikbuzz sends only the submitted text to its existing grounded Q&A endpoint. Some browsers use an online speech recognition service. The typed question form is available on all supported browsers.
+
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, replay flow, and scaling trade-offs.
 
 ## AI usage log

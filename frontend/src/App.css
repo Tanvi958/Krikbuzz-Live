@@ -675,6 +675,14 @@
   font-family: inherit;
 }
 
+.ask-voice {
+  margin-top: .65rem;
+}
+
+.ask-voice p:empty {
+  margin: 0;
+}
+
 .chat-log {
   max-height: 220px;
   overflow-y: auto;

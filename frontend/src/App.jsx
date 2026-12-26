@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
+import VoiceQuestionButton from './VoiceQuestionButton.jsx';
 import { buildWebSocketUrl, formatBallChip, ordinal } from './utils/live.js';
 
 const MAX_DISPLAYED_BALLS = 80;
 const MAX_CHAT_MESSAGES = 100;
 const MAX_BACKOFF_MS = 10000;
 const TOKEN_KEY = 'krikbuzz_token';
+const SCORECARD_KEY = 'krikbuzz_scorecard_v1';
 const BUCKETS = ['0-5', '6-10', '11+'];
 const ASK_SUGGESTIONS = [
   'Current score?',
@@ -78,6 +80,23 @@ export default function App() {
   useEffect(() => {
     tokenRef.current = token;
   }, [token]);
+
+  useEffect(() => {
+    if (!match) return;
+    const { title, teamBatting, teamBowling, currentInnings, runs, wickets, overs, runRate, lastSeq, updatedAt } = match;
+    const recent = balls.slice(0, 12).map((ball) => ({
+      label: formatBallChip(ball).label,
+      over: ball.overLabel,
+      commentary: ball.aiCommentary || ball.commentary,
+    }));
+    try {
+      localStorage.setItem(SCORECARD_KEY, JSON.stringify({
+        title, teamBatting, teamBowling, currentInnings, runs, wickets, overs, runRate, lastSeq, updatedAt, recent,
+      }));
+    } catch {
+      // Live scoring continues if browser storage is unavailable.
+    }
+  }, [match, balls]);
 
   const appendChatMessages = useCallback((incoming) => {
     if (!Array.isArray(incoming) || incoming.length === 0) return;
@@ -1052,6 +1071,7 @@ export default function App() {
                       {askBusy ? '...' : 'Ask'}
                     </button>
                   </form>
+                  <VoiceQuestionButton disabled={askBusy} onTranscript={setAskQuestion} />
                   {askAnswer && (
                     <p className={`inline-msg ${askAnswer.ok ? 'msg-ok' : 'msg-locked'}`}>
                       {askAnswer.text}
