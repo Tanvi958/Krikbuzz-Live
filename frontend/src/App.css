@@ -402,6 +402,20 @@
   scroll-margin-top: 0.75rem;
 }
 
+.innings-highlights h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.innings-highlights ol {
+  margin: 0.65rem 0 0;
+  padding-left: 1.3rem;
+}
+
+.innings-highlights li + li {
+  margin-top: 0.25rem;
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;

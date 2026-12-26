@@ -1,6 +1,7 @@
 package com.krikbuzzlive.match;
 
 import com.krikbuzzlive.ai.CommentaryWorker;
+import com.krikbuzzlive.ai.InningsSummaryService;
 import com.krikbuzzlive.prediction.PredictionService;
 import com.krikbuzzlive.push.WicketPushService;
 import com.krikbuzzlive.ws.LiveDeliveryHub;
@@ -19,6 +20,7 @@ public class MatchService {
     private final PredictionService predictionService;
     private final CommentaryWorker commentaryWorker;
     private final WicketPushService wicketPushService;
+    private final InningsSummaryService inningsSummaries;
 
     public MatchService(
             MatchRepository matchRepository,
@@ -26,7 +28,8 @@ public class MatchService {
             LiveDeliveryHub deliveryHub,
             PredictionService predictionService,
             CommentaryWorker commentaryWorker,
-            WicketPushService wicketPushService
+            WicketPushService wicketPushService,
+            InningsSummaryService inningsSummaries
     ) {
         this.matchRepository = matchRepository;
         this.transactionTemplate = transactionTemplate;
@@ -34,6 +37,7 @@ public class MatchService {
         this.predictionService = predictionService;
         this.commentaryWorker = commentaryWorker;
         this.wicketPushService = wicketPushService;
+        this.inningsSummaries = inningsSummaries;
     }
 
     public List<MatchSummary> listMatches() {
@@ -57,7 +61,8 @@ public class MatchService {
 
     private record CommitResult(
             BallEvent ball,
-            Optional<PredictionService.LeaderboardUpdateEvent> leaderboardUpdate
+            Optional<PredictionService.LeaderboardUpdateEvent> leaderboardUpdate,
+            boolean inningsEnded
     ) {
     }
 
@@ -77,7 +82,9 @@ public class MatchService {
             matchRepository.updateMatchState(computed.nextState(), now);
             Optional<PredictionService.LeaderboardUpdateEvent> leaderboardUpdate =
                     predictionService.settleAfterCommittedBall(computed.ball(), current.oversLimit(), now);
-            return new CommitResult(computed.ball(), leaderboardUpdate);
+            boolean inningsEnded = computed.ball().totalWickets() >= 10
+                    || computed.ball().totalLegalBalls() >= current.oversLimit() * 6;
+            return new CommitResult(computed.ball(), leaderboardUpdate, inningsEnded);
         });
 
         if (result != null) {
@@ -88,6 +95,9 @@ public class MatchService {
             // Non-blocking async AI enrichment; never delays delivery commit or broadcast.
             commentaryWorker.enqueue(result.ball());
             wicketPushService.enqueue(result.ball());
+            if (result.inningsEnded()) {
+                inningsSummaries.enqueue(result.ball().matchId(), result.ball().innings());
+            }
             return result.ball();
         }
         return null;

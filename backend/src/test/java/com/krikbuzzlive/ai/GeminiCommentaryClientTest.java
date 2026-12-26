@@ -54,6 +54,22 @@ class GeminiCommentaryClientTest {
     }
 
     @Test
+    void selectsOnlyExistingSummaryFactsAndUsesTheSameBudgetAsCommentary() throws Exception {
+        respondWith(200, "[2,0,3]");
+        GeminiCommentaryClient client = client(1);
+        var facts = List.of("Final score", "Extras", "Top scorer", "Most productive over");
+        assertEquals(List.of("Top scorer", "Final score", "Most productive over"), client.selectHighlights(facts));
+        assertTrue(client.generate(List.of(CommentaryWorkerTest.ball(7))).isEmpty());
+        assertEquals(1, requestCount.get());
+    }
+
+    @Test
+    void rejectsDuplicateOrInventedHighlightIndexes() throws Exception {
+        respondWith(200, "[0,0,4]");
+        assertTrue(client(1).selectHighlights(List.of("Score", "Runs", "Extras")).isEmpty());
+    }
+
+    @Test
     void rateLimitPausesRequestsWithoutPublishingAiText() throws Exception {
         respondWith(429, "");
         GeminiCommentaryClient client = client(10);

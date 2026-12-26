@@ -12,6 +12,15 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class MatchRepository {
 
+    private static final String DELIVERY_COLUMNS = """
+            SELECT match_id, seq, innings, over_number, ball_in_over,
+                   batting_team, bowling_team, runs, bat_runs, extra_runs,
+                   extra_type, is_legal_ball, is_wicket, wicket_type,
+                   batsman, bowler, commentary, total_runs, total_wickets,
+                   total_legal_balls, created_at, ai_commentary, ai_commentary_status
+            FROM deliveries
+            """;
+
     private final JdbcTemplate jdbcTemplate;
 
     public MatchRepository(JdbcTemplate jdbcTemplate) {
@@ -89,17 +98,16 @@ public class MatchRepository {
     }
 
     public List<BallEvent> findBallsSince(String matchId, int sinceSeq) {
-        String sql = """
-                SELECT match_id, seq, innings, over_number, ball_in_over,
-                       batting_team, bowling_team, runs, bat_runs, extra_runs,
-                       extra_type, is_legal_ball, is_wicket, wicket_type,
-                       batsman, bowler, commentary, total_runs, total_wickets,
-                       total_legal_balls, created_at, ai_commentary, ai_commentary_status
-                FROM deliveries
+        String sql = DELIVERY_COLUMNS + """
                 WHERE match_id = ? AND seq > ?
                 ORDER BY seq ASC
                 """;
         return jdbcTemplate.query(sql, (rs, rowNum) -> mapBallEvent(rs), matchId, sinceSeq);
+    }
+
+    public List<BallEvent> findInningsBalls(String matchId, int innings) {
+        return jdbcTemplate.query(DELIVERY_COLUMNS + "WHERE match_id = ? AND innings = ? ORDER BY seq",
+                (rs, rowNum) -> mapBallEvent(rs), matchId, innings);
     }
 
     public void updateAiCommentary(String matchId, int seq, String aiCommentary, String status) {

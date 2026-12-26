@@ -45,7 +45,7 @@ final class GeminiCommentaryClient {
     private final String apiKey;
     private final int batchSize;
     private final LlmRequestBudget budget;
-    private Long resumeAtNanos;
+    private volatile Long resumeAtNanos;
 
     @Autowired
     GeminiCommentaryClient(
@@ -83,41 +83,8 @@ final class GeminiCommentaryClient {
 
     // Called only by the dedicated commentary thread. An empty result keeps the factual lines.
     List<String> generate(List<BallEvent> balls) throws IOException, InterruptedException {
-        if ((resumeAtNanos != null && System.nanoTime() - resumeAtNanos < 0) || !budget.tryAcquire()) {
-            return List.of();
-        }
         List<String> facts = balls.stream().map(CommentaryWorker::formatBallFacts).toList();
-        var body = Map.of(
-                "systemInstruction", Map.of("parts", List.of(Map.of("text", INSTRUCTION))),
-                "contents", List.of(Map.of("parts", List.of(Map.of("text", mapper.writeValueAsString(facts))))),
-                "generationConfig", Map.of("responseMimeType", "application/json", "responseSchema", RESPONSE_SCHEMA)
-        );
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(TIMEOUT)
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
-                .build();
-        var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        int status = response.statusCode();
-        if (status != 200) {
-            Duration cooldown = status == 401 || status == 403 || status == 404
-                    ? Duration.ofMinutes(15) : Duration.ofMinutes(1);
-            resumeAtNanos = System.nanoTime() + cooldown.toNanos();
-            log.warn("Gemini commentary paused for {} seconds after HTTP {}", cooldown.toSeconds(), status);
-            return List.of();
-        }
-        JsonNode candidate = mapper.readTree(response.body()).path("candidates").path(0);
-        if (!"STOP".equals(candidate.path("finishReason").asText())) {
-            return List.of();
-        }
-        StringBuilder output = new StringBuilder();
-        for (JsonNode part : candidate.path("content").path("parts")) {
-            if (!part.path("thought").asBoolean()) {
-                output.append(part.path("text").asText());
-            }
-        }
-        JsonNode lines = mapper.readTree(output.toString());
+        JsonNode lines = request(INSTRUCTION, facts, RESPONSE_SCHEMA);
         if (lines == null || !lines.isArray() || lines.size() != balls.size()) {
             return List.of();
         }
@@ -132,5 +99,58 @@ final class GeminiCommentaryClient {
             ordered.set(index, line);
         }
         return ordered;
+    }
+
+    List<String> selectHighlights(List<String> facts) throws IOException, InterruptedException {
+        JsonNode selection = request("""
+                Choose three distinct highlights for a finished cricket innings. Put the most
+                important first. Return only a JSON array of three zero-based positions
+                from the supplied fact array. Prefer the final score and standout performances.
+                """, facts, Map.of("type", "ARRAY", "items", Map.of("type", "INTEGER")));
+        if (selection == null || !selection.isArray() || selection.size() != 3) return List.of();
+        List<String> highlights = new ArrayList<>(3);
+        for (JsonNode item : selection) {
+            int index = item.isInt() ? item.intValue() : -1;
+            if (index < 0 || index >= facts.size() || highlights.contains(facts.get(index))) return List.of();
+            highlights.add(facts.get(index));
+        }
+        return highlights;
+    }
+
+    private JsonNode request(String instruction, List<String> facts, Map<String, Object> schema)
+            throws IOException, InterruptedException {
+        Long resumeAt = resumeAtNanos;
+        if (!isConfigured() || (resumeAt != null && System.nanoTime() - resumeAt < 0) || !budget.tryAcquire()) return null;
+        var body = Map.of(
+                "systemInstruction", Map.of("parts", List.of(Map.of("text", instruction))),
+                "contents", List.of(Map.of("parts", List.of(Map.of("text", mapper.writeValueAsString(facts))))),
+                "generationConfig", Map.of("responseMimeType", "application/json", "responseSchema", schema)
+        );
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(TIMEOUT)
+                .header("Content-Type", "application/json")
+                .header("x-goog-api-key", apiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+        var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        int status = response.statusCode();
+        if (status != 200) {
+            Duration cooldown = status == 401 || status == 403 || status == 404
+                    ? Duration.ofMinutes(15) : Duration.ofMinutes(1);
+            resumeAtNanos = System.nanoTime() + cooldown.toNanos();
+            log.warn("Gemini enrichment paused for {} seconds after HTTP {}", cooldown.toSeconds(), status);
+            return null;
+        }
+        JsonNode candidate = mapper.readTree(response.body()).path("candidates").path(0);
+        if (!"STOP".equals(candidate.path("finishReason").asText())) {
+            return null;
+        }
+        StringBuilder output = new StringBuilder();
+        for (JsonNode part : candidate.path("content").path("parts")) {
+            if (!part.path("thought").asBoolean()) {
+                output.append(part.path("text").asText());
+            }
+        }
+        return mapper.readTree(output.toString());
     }
 }

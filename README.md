@@ -26,7 +26,7 @@ Open the match centre in a private window. The public scoreboard, delivery feed,
 | Ask and commentary | Ask uses Groq for question classification and PostgreSQL for the answer values. Gemini generates commentary asynchronously. The factual delivery line stays visible when AI enrichment is delayed or unavailable. |
 | Bonus features | Offline scorecard, voice Ask, and opt-in wicket push alerts are deployed. Wicket alert delivery depends on browser permissions and the simulator running. |
 
-The hosted app uses **Render Free and Neon PostgreSQL**. The simulator delivers a ball about every 2.5 seconds while the service is running. When Render spins down the app, the simulator pauses and resumes at the next sequence after startup. The live link can take longer to open after inactivity. Redis fan-out across multiple instances and AI innings summaries are open extensions.
+The hosted app uses **Render Free and Neon PostgreSQL**. The simulator delivers a ball about every 2.5 seconds while the service is running. When Render spins down the app, the simulator pauses and resumes at the next sequence after startup. The live link can take longer to open after inactivity. Redis fan-out across multiple instances is an open extension.
 
 ## Setup (Windows PowerShell)
 
@@ -88,6 +88,7 @@ Use the port, database password, JWT secret, and admin credentials from your loc
 - Fan chat: `POST /api/matches/{id}/chat` (`{text}`, auth required, max `5` posts / `10s` per user → `429`, moderated before store/broadcast → `422` blocked, `503` retryable if moderation is unavailable) and `GET /api/matches/{id}/chat?sinceId=<id>&limit=<n>` (public recent history).
 - Ask the match: `POST /api/matches/{id}/ask` (`{question}` → `{"answer":"..."}`). Uses the LLM only to classify into a fixed intent enum (`TOP_SCORER`, `CURRENT_SCORE`, `WICKETS`, `OVERS`, `RUN_RATE`, `UNSUPPORTED`); all numbers are queried via parameterized SQL and formatted in Java with explicit innings scope.
 - AI commentary: a bounded background worker generates lines from stored ball facts and sends them as separate `commentary_updated` events keyed by `seq`. The worker uses the shared LLM in the default profile. The Groq Free preview can use a separate Gemini configuration for commentary.
+- Innings highlights: `GET /api/matches/{id}/innings-summary` returns the latest completed innings summary, or `{"summary":null}` before the first one. Each summary contains three stored scorecard facts. A separate worker asks Gemini to pick the three most useful facts within the existing Gemini request caps, then sends an `innings_summary` update. The factual summary remains available when Gemini is unavailable.
 - Locking: enforced under the same `matches` row lock as delivery generation. Any delivery in an over (including a wide or no-ball) immediately locks predictions for that over. One prediction per user/match/innings/over is enforced by a DB unique constraint.
 - Scoring: completed 6-legal-ball overs are scored once using total runs **including extras** (`10` exact, `3` adjacent, `0` otherwise). If an innings ends partway through an over (10th wicket with fewer than 6 legal balls), pending predictions for that partial over and any unbowled future overs in the innings are marked `void` (`0` pts).
 

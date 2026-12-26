@@ -39,6 +39,7 @@ function getAuthHeaders(token) {
 export default function App() {
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
+  const [inningsSummary, setInningsSummary] = useState(null);
   const [showOlderBalls, setShowOlderBalls] = useState(false);
   const [connState, setConnState] = useState('loading');
   const [errorMsg, setErrorMsg] = useState(null);
@@ -155,6 +156,33 @@ export default function App() {
       // Ignore transient refresh error.
     }
   }, []);
+
+  const acceptInningsSummary = useCallback((summary) => {
+    if (summary?.matchId !== activeMatchIdRef.current) return;
+    setInningsSummary((previous) => {
+      if (previous?.matchId !== summary.matchId || summary.innings > previous.innings
+          || (summary.innings === previous.innings && summary.source === 'gemini')) {
+        return summary;
+      }
+      return previous;
+    });
+  }, []);
+
+  const fetchInningsSummary = useCallback(async (matchId) => {
+    if (!matchId) return;
+    try {
+      const response = await fetch(`/api/matches/${encodeURIComponent(matchId)}/innings-summary`, {
+        cache: 'no-store',
+      });
+      if (response.ok) acceptInningsSummary((await response.json()).summary);
+    } catch {
+      // A missed summary can be fetched again on reconnect.
+    }
+  }, [acceptInningsSummary]);
+
+  useEffect(() => {
+    fetchInningsSummary(match?.id);
+  }, [match?.id, match?.currentInnings, fetchInningsSummary]);
 
   const fetchMyPredictions = useCallback(async (matchId, authToken) => {
     if (!matchId || !authToken) {
@@ -303,6 +331,7 @@ export default function App() {
         setConnState('live');
         fetchChatHistory(matchId);
         fetchLeaderboard();
+        fetchInningsSummary(matchId);
         if (tokenRef.current) fetchMyPredictions(matchId, tokenRef.current);
       };
 
@@ -334,6 +363,8 @@ export default function App() {
             );
           } else if (payload.type === 'chat') {
             appendChatMessages([payload]);
+          } else if (payload.type === 'innings_summary') {
+            acceptInningsSummary(payload.summary);
           } else if (payload.type === 'leaderboard_updated') {
             fetchLeaderboard();
             if (activeMatchIdRef.current && tokenRef.current) {
@@ -376,7 +407,10 @@ export default function App() {
         }, delayMs);
       };
     },
-    [applyBall, appendChatMessages, clearReconnectTimer, fetchChatHistory, fetchLeaderboard, fetchMyPredictions]
+    [
+      acceptInningsSummary, applyBall, appendChatMessages, clearReconnectTimer, fetchChatHistory,
+      fetchInningsSummary, fetchLeaderboard, fetchMyPredictions
+    ]
   );
 
   useEffect(() => {
@@ -809,6 +843,20 @@ export default function App() {
               <a href="#ask-match">Ask</a>
               <a href="#fan-chat">Chat</a>
             </nav>
+
+            {inningsSummary?.matchId === match.id && (
+              <section className="panel innings-highlights" aria-labelledby="innings-highlights-title">
+                <div className="card-head">
+                  <h2 id="innings-highlights-title">Innings {inningsSummary.innings} highlights</h2>
+                  <span className="feed-count">
+                    {inningsSummary.source === 'gemini' ? 'AI picks from the scorecard' : 'Scorecard highlights'}
+                  </span>
+                </div>
+                <ol>
+                  {inningsSummary.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}
+                </ol>
+              </section>
+            )}
 
             <div className="content-grid">
               <section id="ball-feed" className="panel feed-panel" aria-label="Ball by ball commentary" tabIndex={-1}>
