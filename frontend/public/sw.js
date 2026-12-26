@@ -37,3 +37,31 @@ self.addEventListener('fetch', (event) => {
     )));
   }
 });
+
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  try {
+    const { title, body, tag } = event.data.json();
+    if (typeof title !== 'string' || typeof body !== 'string' || typeof tag !== 'string') return;
+    event.waitUntil(self.registration.showNotification(title, {
+      body,
+      tag,
+      icon: '/pwa/icon-192.png',
+    }));
+  } catch {
+    // Ignore invalid payloads.
+  }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const matchPage = pages.find((page) => new URL(page.url).href === new URL('/', self.location.origin).href);
+    if (matchPage) {
+      await matchPage.focus();
+    } else {
+      await self.clients.openWindow('/');
+    }
+  })());
+});

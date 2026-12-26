@@ -159,6 +159,20 @@ Open the deployed HTTPS app and wait for the first score and ball feed. From a b
 
 In a browser with Web Speech recognition, choose **Speak question** in Ask the Match, allow microphone access, and say “What is the current score?” Review the transcript and choose **Ask**. Krikbuzz sends only the submitted text to its existing grounded Q&A endpoint. Some browsers use an online speech recognition service. The typed question form is available on all supported browsers.
 
+### Bonus demo: wicket alerts
+
+Generate one VAPID key pair for the deployment in PowerShell:
+
+```powershell
+npx --yes web-push@3.6.7 generate-vapid-keys
+```
+
+Add the public and private outputs as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in Render's Environment settings. Set `VAPID_SUBJECT` to a contact URI such as `mailto:you@example.com` using your own contact address. Keep the private key in the host's environment and reuse the pair for redeployments. Set these same values in your local `.env` for Docker Compose testing.
+
+After deployment, close any old Krikbuzz tabs so the updated service worker can activate. Open the HTTPS app in a regular Chrome or Edge window, sign in, choose **Turn on wicket alerts**, and allow notifications. Close that tab and wait for the next wicket while the simulator is running. Clicking the system notification opens the match. Reopen the site and choose **Turn off wicket alerts** when done.
+
+Wicket alerts are opt-in per browser and match. The server persists subscriptions in PostgreSQL and sends alerts on a bounded background worker after committing a wicket. A provider response of 404 or 410 removes the expired subscription. Hosting uptime determines whether the simulator can generate wickets while fans are away.
+
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, replay flow, and scaling trade-offs.
 
 ## AI usage log

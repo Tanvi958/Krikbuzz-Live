@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import VoiceQuestionButton from './VoiceQuestionButton.jsx';
+import WicketAlerts from './WicketAlerts.jsx';
 import { buildWebSocketUrl, formatBallChip, ordinal } from './utils/live.js';
 
 const MAX_DISPLAYED_BALLS = 80;
@@ -295,6 +296,8 @@ export default function App() {
         setErrorMsg(null);
         setConnState('live');
         fetchChatHistory(matchId);
+        fetchLeaderboard();
+        if (tokenRef.current) fetchMyPredictions(matchId, tokenRef.current);
       };
 
       socket.onmessage = (event) => {
@@ -304,6 +307,11 @@ export default function App() {
         try {
           const payload = JSON.parse(event.data);
           if (payload.type === 'ball') {
+            if (Number.isInteger(payload.seq) && payload.seq > lastAppliedSeqRef.current + 1) {
+              socket.onmessage = null;
+              socket.close(4000, 'Replay missing deliveries');
+              return;
+            }
             applyBall(payload);
           } else if (payload.type === 'commentary_updated' && Number.isInteger(payload.seq)) {
             setBalls((prev) =>
@@ -364,7 +372,7 @@ export default function App() {
     [applyBall, appendChatMessages, clearReconnectTimer, fetchChatHistory, fetchLeaderboard, fetchMyPredictions]
   );
 
-  const loadMatchesAndConnect = useCallback(async () => {
+  const loadMatchesAndConnect = useCallback(async (signal) => {
     setConnState('loading');
     setErrorMsg(null);
     manualDisconnectRef.current = false;
@@ -374,11 +382,13 @@ export default function App() {
       const response = await fetch('/api/matches', {
         headers: { Accept: 'application/json' },
         cache: 'no-store',
+        signal,
       });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status} loading matches`);
       }
       const data = await response.json();
+      if (unmountedRef.current || signal?.aborted) return;
       const list = Array.isArray(data.matches) ? data.matches : [];
       if (list.length === 0) {
         setMatch(null);
@@ -388,7 +398,6 @@ export default function App() {
       }
 
       const selected = list.find((m) => m.id === 'demo') || list[0];
-      if (unmountedRef.current) return;
       if (activeMatchIdRef.current !== selected.id) {
         lastAppliedSeqRef.current = Math.max(0, selected.lastSeq - MAX_DISPLAYED_BALLS);
         setBalls([]);
@@ -397,22 +406,23 @@ export default function App() {
       setMatch(selected);
       attemptRef.current = 0;
       setReconnectAttempt(0);
-      fetchLeaderboard();
       connectWebSocket(selected.id);
     } catch (err) {
-      if (unmountedRef.current) {
+      if (unmountedRef.current || signal?.aborted) {
         return;
       }
       setConnState('disconnected');
       setErrorMsg(err instanceof Error ? err.message : 'Unable to reach match API.');
     }
-  }, [connectWebSocket, fetchLeaderboard]);
+  }, [connectWebSocket]);
 
   useEffect(() => {
     unmountedRef.current = false;
-    loadMatchesAndConnect();
+    const controller = new AbortController();
+    loadMatchesAndConnect(controller.signal);
 
     return () => {
+      controller.abort();
       unmountedRef.current = true;
       clearReconnectTimer();
       if (wsRef.current) {
@@ -440,7 +450,6 @@ export default function App() {
     attemptRef.current = 0;
     setReconnectAttempt(0);
     if (activeMatchIdRef.current) {
-      fetchLeaderboard();
       connectWebSocket(activeMatchIdRef.current);
     } else {
       loadMatchesAndConnect();
@@ -831,11 +840,10 @@ export default function App() {
                 <section className="panel side-card" aria-label="Account and admin controls">
                   {!user ? (
                     <>
-                      <div className="auth-tabs" role="tablist">
+                      <div className="auth-tabs" role="group" aria-label="Account action">
                         <button
                           type="button"
-                          role="tab"
-                          aria-selected={authMode === 'login'}
+                          aria-pressed={authMode === 'login'}
                           className={`tab-btn ${authMode === 'login' ? 'active' : ''}`}
                           onClick={() => {
                             setAuthMode('login');
@@ -846,8 +854,7 @@ export default function App() {
                         </button>
                         <button
                           type="button"
-                          role="tab"
-                          aria-selected={authMode === 'signup'}
+                          aria-pressed={authMode === 'signup'}
                           className={`tab-btn ${authMode === 'signup' ? 'active' : ''}`}
                           onClick={() => {
                             setAuthMode('signup');
@@ -861,6 +868,7 @@ export default function App() {
                         {authMode === 'signup' && (
                           <input
                             type="text"
+                            aria-label="Display name"
                             placeholder="Display name"
                             value={authForm.displayName}
                             onChange={(e) =>
@@ -871,6 +879,7 @@ export default function App() {
                         )}
                         <input
                           type="email"
+                          aria-label="Email address"
                           required
                           placeholder="Email address"
                           value={authForm.email}
@@ -879,6 +888,7 @@ export default function App() {
                         />
                         <input
                           type="password"
+                          aria-label="Password"
                           required
                           minLength={6}
                           placeholder="Password (min 6 chars)"
@@ -886,7 +896,9 @@ export default function App() {
                           onChange={(e) => setAuthForm((f) => ({ ...f, password: e.target.value }))}
                           autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                         />
-                        {authError && <p className="inline-msg msg-error">{authError}</p>}
+                        <div role="status">
+                          {authError && <p className="inline-msg msg-error">{authError}</p>}
+                        </div>
                         <button type="submit" className="btn btn-primary" disabled={authBusy}>
                           {authBusy
                             ? 'Please wait...'
@@ -924,7 +936,10 @@ export default function App() {
                           Log out
                         </button>
                       </div>
-                      {simMsg && <p className="inline-msg msg-ok">{simMsg}</p>}
+                      <div role="status">
+                        {simMsg && <p className="inline-msg msg-ok">{simMsg}</p>}
+                      </div>
+                      <WicketAlerts key={match.id + ':' + user.id} matchId={match.id} token={token} />
                     </div>
                   )}
                 </section>
@@ -974,9 +989,11 @@ export default function App() {
                             ? 'Submitting...'
                             : `Lock in ${selectedBucket} for Over ${openOverLabel}`}
                       </button>
-                      {predFeedback && (
-                        <p className={`inline-msg msg-${predFeedback.kind}`}>{predFeedback.text}</p>
-                      )}
+                      <div role="status">
+                        {predFeedback && (
+                          <p className={`inline-msg msg-${predFeedback.kind}`}>{predFeedback.text}</p>
+                        )}
+                      </div>
                     </form>
                   )}
 
@@ -1063,6 +1080,7 @@ export default function App() {
                     <input
                       type="text"
                       maxLength={300}
+                      aria-label="Question about this match"
                       placeholder="Ask about score, wickets, overs, RR, top scorer..."
                       value={askQuestion}
                       onChange={(e) => setAskQuestion(e.target.value)}
@@ -1072,11 +1090,13 @@ export default function App() {
                     </button>
                   </form>
                   <VoiceQuestionButton disabled={askBusy} onTranscript={setAskQuestion} />
-                  {askAnswer && (
-                    <p className={`inline-msg ${askAnswer.ok ? 'msg-ok' : 'msg-locked'}`}>
-                      {askAnswer.text}
-                    </p>
-                  )}
+                  <div role="status">
+                    {askAnswer && (
+                      <p className={`inline-msg ${askAnswer.ok ? 'msg-ok' : 'msg-locked'}`}>
+                        {askAnswer.text}
+                      </p>
+                    )}
+                  </div>
                 </section>
 
                 <section className="panel side-card" aria-label="Fan chat">
@@ -1103,6 +1123,7 @@ export default function App() {
                       <input
                         type="text"
                         maxLength={500}
+                        aria-label="Fan chat message"
                         placeholder="Say something (moderated, 5 / 10s)..."
                         value={chatText}
                         onChange={(e) => setChatText(e.target.value)}
@@ -1112,9 +1133,11 @@ export default function App() {
                       </button>
                     </form>
                   )}
-                  {chatFeedback && (
-                    <p className={`inline-msg msg-${chatFeedback.kind}`}>{chatFeedback.text}</p>
-                  )}
+                  <div role="status">
+                    {chatFeedback && (
+                      <p className={`inline-msg msg-${chatFeedback.kind}`}>{chatFeedback.text}</p>
+                    )}
+                  </div>
                 </section>
               </aside>
             </div>

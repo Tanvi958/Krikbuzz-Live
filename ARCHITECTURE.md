@@ -32,6 +32,7 @@ flowchart LR
 2. After commit, the hub places the ball on each connection's outbound queue. A separate writer handles each socket. A slow consumer with a full queue is disconnected so it can replay later.
 3. On reconnect, the browser sends its last applied `seq`. The hub registers the socket before reading `seq > lastSeq` from PostgreSQL. It buffers deliveries that arrive during the read, sends history in order, then drains the buffer while deduplicating sequence numbers. The client also rejects duplicates.
 4. A new visit starts with a recent history window. Reconnects replay everything after the browser's cursor. Commentary and leaderboard notifications use separate message types and leave ball sequences intact.
+5. A forward gap in the browser closes that stream and reconnects from the last consecutive delivery. Reconnection also refreshes the leaderboard and the fan's prediction results.
 
 ## Predictions and AI
 
@@ -41,6 +42,8 @@ flowchart LR
 - Ask the Match accepts only a fixed classifier label, then uses Java and parameterized queries for match facts and numbers. The current innings defines the answer scope. Unsupported and empty results get explicit responses.
 
 ## Deployment and scaling
+
+After a wicket commits and broadcasts, a separate bounded worker sends Web Push to opted-in subscriptions for the match. It sends only the public score and a delivery tag. The browser's service worker displays the alert, and subscriptions that the push provider reports as expired are removed from PostgreSQL.
 
 The Docker image runs one Spring Boot process and serves the React build from the same origin. PostgreSQL retains scores, users, predictions, and chat across restarts. Public hosting requires HTTPS, WebSocket upgrades, and a service that stays running so the scheduler can emit balls continuously.
 

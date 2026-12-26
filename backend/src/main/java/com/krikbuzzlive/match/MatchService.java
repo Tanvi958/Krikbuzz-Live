@@ -2,6 +2,7 @@ package com.krikbuzzlive.match;
 
 import com.krikbuzzlive.ai.CommentaryWorker;
 import com.krikbuzzlive.prediction.PredictionService;
+import com.krikbuzzlive.push.WicketPushService;
 import com.krikbuzzlive.ws.LiveDeliveryHub;
 import java.time.Instant;
 import java.util.List;
@@ -17,19 +18,22 @@ public class MatchService {
     private final LiveDeliveryHub deliveryHub;
     private final PredictionService predictionService;
     private final CommentaryWorker commentaryWorker;
+    private final WicketPushService wicketPushService;
 
     public MatchService(
             MatchRepository matchRepository,
             TransactionTemplate transactionTemplate,
             LiveDeliveryHub deliveryHub,
             PredictionService predictionService,
-            CommentaryWorker commentaryWorker
+            CommentaryWorker commentaryWorker,
+            WicketPushService wicketPushService
     ) {
         this.matchRepository = matchRepository;
         this.transactionTemplate = transactionTemplate;
         this.deliveryHub = deliveryHub;
         this.predictionService = predictionService;
         this.commentaryWorker = commentaryWorker;
+        this.wicketPushService = wicketPushService;
     }
 
     public List<MatchSummary> listMatches() {
@@ -83,6 +87,7 @@ public class MatchService {
             );
             // Non-blocking async AI enrichment; never delays delivery commit or broadcast.
             commentaryWorker.enqueue(result.ball());
+            wicketPushService.enqueue(result.ball());
             return result.ball();
         }
         return null;
