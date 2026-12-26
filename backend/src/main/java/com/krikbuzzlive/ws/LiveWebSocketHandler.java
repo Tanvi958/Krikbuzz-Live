@@ -63,6 +63,13 @@ public class LiveWebSocketHandler extends TextWebSocketHandler {
     }
 
     @Override
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+        if ("ping".equals(message.getPayload())) {
+            deliveryHub.acknowledgeHeartbeat(session.getId());
+        }
+    }
+
+    @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         deliveryHub.unregister(session.getId());
     }

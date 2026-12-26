@@ -7,6 +7,18 @@ export function buildWebSocketUrl(matchId, since = 0) {
   return `${protocol}//${window.location.host}/ws?${params.toString()}`;
 }
 
+export function formatDeliveryPause(older, newer) {
+  if (!older || newer.seq !== older.seq + 1) return null;
+  const seconds = Math.floor((Date.parse(newer.createdAt) - Date.parse(older.createdAt)) / 1000);
+  if (!Number.isFinite(seconds) || seconds < 10) return null;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const remainder = seconds % 60;
+  return [hours && `${hours}h`, minutes && `${minutes}m`, remainder && `${remainder}s`]
+    .filter(Boolean)
+    .join(' ');
+}
+
 export function formatBallChip(ball) {
   if (ball.wicket) {
     return { label: 'W', variant: 'wicket' };

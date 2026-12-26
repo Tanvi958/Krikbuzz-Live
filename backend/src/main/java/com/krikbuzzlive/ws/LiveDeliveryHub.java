@@ -110,6 +110,13 @@ public class LiveDeliveryHub {
         }
     }
 
+    void acknowledgeHeartbeat(String sessionId) {
+        ClientConnection client = clientsBySessionId.get(sessionId);
+        if (client != null) {
+            client.onNotification("{\"type\":\"pong\"}");
+        }
+    }
+
     public int connectedCount(String matchId) {
         Set<ClientConnection> clients = matchClients.get(matchId);
         return clients == null ? 0 : clients.size();

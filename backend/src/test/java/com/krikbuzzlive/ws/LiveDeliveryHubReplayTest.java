@@ -2,11 +2,14 @@ package com.krikbuzzlive.ws;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.krikbuzzlive.match.BallEvent;
+import com.krikbuzzlive.match.MatchService;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -16,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -32,6 +36,37 @@ import org.springframework.web.socket.WebSocketSession;
 class LiveDeliveryHubReplayTest {
 
     private final ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+
+    @Test
+    void heartbeatRepliesOnlyToThatSocketAndKeepsBallSequence() throws Exception {
+        LiveDeliveryHub hub = new LiveDeliveryHub(mapper);
+        MatchService matches = mock(MatchService.class);
+        when(matches.matchExists("demo")).thenReturn(true);
+        when(matches.getBallsSince("demo", 0)).thenReturn(Optional.of(List.of(ball(1))));
+        LiveWebSocketHandler handler = new LiveWebSocketHandler(matches, hub);
+        var received = new java.util.concurrent.LinkedBlockingQueue<String>();
+        var other = new java.util.concurrent.LinkedBlockingQueue<String>();
+        FakeSession viewer = new FakeSession("viewer", received::add);
+        FakeSession secondViewer = new FakeSession("other", other::add);
+        try {
+            handler.afterConnectionEstablished(viewer);
+            handler.afterConnectionEstablished(secondViewer);
+            assertEquals(1, mapper.readTree(received.poll(2, TimeUnit.SECONDS)).get("seq").asInt());
+            assertEquals(1, mapper.readTree(other.poll(2, TimeUnit.SECONDS)).get("seq").asInt());
+            String pong = null;
+            for (int i = 0; i < 10 && pong == null; i++) {
+                handler.handleTextMessage(viewer, new TextMessage("ping"));
+                pong = received.poll(100, TimeUnit.MILLISECONDS);
+            }
+            assertEquals("{\"type\":\"pong\"}", pong);
+            hub.broadcast(ball(2));
+            assertEquals(2, mapper.readTree(received.poll(2, TimeUnit.SECONDS)).get("seq").asInt());
+            assertEquals(2, mapper.readTree(other.poll(2, TimeUnit.SECONDS)).get("seq").asInt());
+        } finally {
+            hub.unregister(viewer.getId());
+            hub.unregister(secondViewer.getId());
+        }
+    }
 
     @Test
     void replayBuffersConcurrentLiveBallsAndDeduplicatesHandoff() throws Exception {

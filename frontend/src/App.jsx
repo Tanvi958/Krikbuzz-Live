@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import './App.css';
 import VoiceQuestionButton from './VoiceQuestionButton.jsx';
 import WicketAlerts from './WicketAlerts.jsx';
-import { buildWebSocketUrl, formatBallChip, ordinal } from './utils/live.js';
+import { buildWebSocketUrl, formatBallChip, formatDeliveryPause, ordinal } from './utils/live.js';
 
 const MAX_DISPLAYED_BALLS = 80;
 const MAX_CHAT_MESSAGES = 100;
 const MAX_BACKOFF_MS = 10000;
+const HEARTBEAT_INTERVAL_MS = 30000;
+const STREAM_TIMEOUT_MS = 75000;
 const TOKEN_KEY = 'krikbuzz_token';
 const SCORECARD_KEY = 'krikbuzz_scorecard_v1';
 const BUCKETS = ['0-5', '6-10', '11+'];
@@ -71,6 +73,7 @@ export default function App() {
   const reconnectTimerRef = useRef(null);
   const attemptRef = useRef(0);
   const lastAppliedSeqRef = useRef(0);
+  const lastStreamActivityRef = useRef(0);
   const seenChatIdsRef = useRef(new Set());
   const lastChatIdRef = useRef(0);
   const unmountedRef = useRef(false);
@@ -292,6 +295,7 @@ export default function App() {
           return;
         }
         attemptRef.current = 0;
+        lastStreamActivityRef.current = performance.now();
         setReconnectAttempt(0);
         setErrorMsg(null);
         setConnState('live');
@@ -304,6 +308,7 @@ export default function App() {
         if (unmountedRef.current || wsRef.current !== socket) {
           return;
         }
+        lastStreamActivityRef.current = performance.now();
         try {
           const payload = JSON.parse(event.data);
           if (payload.type === 'ball') {
@@ -371,6 +376,20 @@ export default function App() {
     },
     [applyBall, appendChatMessages, clearReconnectTimer, fetchChatHistory, fetchLeaderboard, fetchMyPredictions]
   );
+
+  useEffect(() => {
+    if (connState !== 'live') return;
+    const timer = window.setInterval(() => {
+      const socket = wsRef.current;
+      if (socket?.readyState !== WebSocket.OPEN) return;
+      if (performance.now() - lastStreamActivityRef.current > STREAM_TIMEOUT_MS) {
+        socket.close(4001, 'Stream timed out');
+        return;
+      }
+      socket.send('ping');
+    }, HEARTBEAT_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [connState]);
 
   const loadMatchesAndConnect = useCallback(async (signal) => {
     setConnState('loading');
@@ -806,32 +825,36 @@ export default function App() {
 
                 {balls.length > 0 && (
                   <ul className="ball-list">
-                    {balls.map((ball) => {
+                    {balls.map((ball, index) => {
                       const chip = formatBallChip(ball);
+                      const pause = formatDeliveryPause(balls[index + 1], ball);
                       return (
-                        <li key={ball.seq} className="ball-row">
-                          <div className="ball-left">
-                            <span className="ball-over">
-                              {ball.overLabel}
-                              {!ball.legalBall && <span className="extra-flag">EX</span>}
-                            </span>
-                            <span className={`ball-chip ball-${chip.variant}`}>{chip.label}</span>
-                          </div>
-                          <div className="ball-body">
-                            <p className="ball-matchup">
-                              <strong>{ball.bowler}</strong> to <strong>{ball.batsman}</strong>
-                              <span className="ball-score-after">
-                                {ball.totalRuns}/{ball.totalWickets}
+                        <li key={ball.seq}>
+                          <div className="ball-row">
+                            <div className="ball-left">
+                              <span className="ball-over">
+                                {ball.overLabel}
+                                {!ball.legalBall && <span className="extra-flag">EX</span>}
                               </span>
-                            </p>
-                            <p className="ball-commentary">{ball.commentary}</p>
-                            {ball.aiCommentary && (
-                              <p className="ball-ai-commentary">
-                                <span className="ai-tag">AI</span> {ball.aiCommentary}
+                              <span className={`ball-chip ball-${chip.variant}`}>{chip.label}</span>
+                            </div>
+                            <div className="ball-body">
+                              <p className="ball-matchup">
+                                <strong>{ball.bowler}</strong> to <strong>{ball.batsman}</strong>
+                                <span className="ball-score-after">
+                                  {ball.totalRuns}/{ball.totalWickets}
+                                </span>
                               </p>
-                            )}
+                              <p className="ball-commentary">{ball.commentary}</p>
+                              {ball.aiCommentary && (
+                                <p className="ball-ai-commentary">
+                                  <span className="ai-tag">AI</span> {ball.aiCommentary}
+                                </p>
+                              )}
+                            </div>
+                            <span className="ball-seq">#{ball.seq}</span>
                           </div>
-                          <span className="ball-seq">#{ball.seq}</span>
+                          {pause && <p className="delivery-pause">{pause} between deliveries</p>}
                         </li>
                       );
                     })}

@@ -33,6 +33,7 @@ flowchart LR
 3. On reconnect, the browser sends its last applied `seq`. The hub registers the socket before reading `seq > lastSeq` from PostgreSQL. It buffers deliveries that arrive during the read, sends history in order, then drains the buffer while deduplicating sequence numbers. The client also rejects duplicates.
 4. A new visit starts with a recent history window. Reconnects replay everything after the browser's cursor. Commentary and leaderboard notifications use separate message types and leave ball sequences intact.
 5. A forward gap in the browser closes that stream and reconnects from the last consecutive delivery. Reconnection also refreshes the leaderboard and the fan's prediction results.
+6. An open match page sends a heartbeat every 30 seconds and reconnects from its existing cursor if the stream stops responding. The feed labels long intervals between consecutive stored deliveries. On a host that sleeps, the simulator resumes at the next sequence when the process starts.
 
 ## Predictions and AI
 
