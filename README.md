@@ -2,9 +2,35 @@
 
 Live cricket platform built with Java 21, Spring Boot (Maven Wrapper, Flyway, Spring Security, JWT, native WebSocket), React (JavaScript, Vite, CSS), PostgreSQL, and Docker Compose.
 
+[Open the live match centre](https://krikbuzz-live-3pci.onrender.com/) · [Stadium simulator](https://krikbuzz-live-3pci.onrender.com/stadium-momentum.html) · [Architecture](ARCHITECTURE.md)
+
+## Evaluate the live demo
+
+Open the match centre in a private window. The public scoreboard, delivery feed, leaderboard, chat history, and Ask the Match work without an account. The demo match ID is `demo`. On a phone, the links below the scoreboard jump to the feed, predictions, leaderboard, Ask, and chat.
+
+| Test role | How to sign in |
+| --- | --- |
+| Hosted fan | Choose **Sign up** with a unique test email and password, then use those credentials to log in and test predictions and chat. |
+| Local admin | Use `admin@krikbuzz.local` and the password set in `ADMIN_PASSWORD` in your local `.env`. |
+| Hosted admin | The account is configured on the host. Dedicated credentials can be provided through the evaluator's private channel. |
+
+### Feature status
+
+| Area | Live status |
+| --- | --- |
+| Auth and roles | Fan signup and login, plus server-side restrictions on admin simulation. |
+| Score and replay | PostgreSQL stores each sequenced delivery. The scoreboard counts legal balls for overs, and reconnecting clients replay the balls after their last sequence number. |
+| Realtime | In a public check, 50 clients received all four measured live deliveries within one second. A separate reconnect check received three missed balls followed by two live balls in order. |
+| Predictions and leaderboard | Picks lock when the first delivery is bowled. Duplicate picks are rejected, completed overs are scored, and the leaderboard updates live. |
+| Fan chat | Approved messages persist and broadcast over WebSocket. Groq handles moderation. Abuse returns HTTP 422 and the sixth attempt within ten seconds returns HTTP 429. |
+| Ask and commentary | Ask uses Groq for question classification and PostgreSQL for the answer values. Gemini generates commentary asynchronously. The factual delivery line stays visible when AI enrichment is delayed or unavailable. |
+| Bonus features | Offline scorecard, voice Ask, and opt-in wicket push alerts are deployed. Wicket alert delivery depends on browser permissions and the simulator running. |
+
+The hosted app uses **Render Free and Neon PostgreSQL**. The simulator delivers a ball about every 2.5 seconds while the service is running. When Render spins down the app, the simulator pauses and resumes at the next sequence after startup. The live link can take longer to open after inactivity. Redis fan-out across multiple instances and AI innings summaries are open extensions.
+
 ## Setup (Windows PowerShell)
 
-Create your local `.env` file from the template and replace placeholder values (keep `.env` out of Git). Set `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. If port `5432` is restricted on your machine, set `POSTGRES_PORT=15432`:
+Install Docker with Compose for the single-origin stack. For local development and tests, also install Java 21 and Node.js 22 or newer. Create `.env` from [the template](.env.example) and replace the password and JWT placeholders. Keep `.env` out of Git. If port `5432` is in use, set `POSTGRES_PORT=15432` in `.env`.
 
 ```powershell
 Copy-Item .env.example .env
@@ -37,7 +63,7 @@ Start PostgreSQL, then run backend and frontend in separate PowerShell windows. 
 docker compose up -d postgres
 
 Push-Location backend
-$env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:15432/krikbuzz_live"
+$env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:5432/krikbuzz_live"
 $env:SPRING_DATASOURCE_USERNAME = "krikbuzz"
 $env:SPRING_DATASOURCE_PASSWORD = "your-local-dev-password"
 $env:JWT_SECRET = "replace-with-32-plus-char-random-secret"
@@ -50,6 +76,8 @@ Push-Location frontend
 npm run dev
 Pop-Location
 ```
+
+Use the port, database password, JWT secret, and admin credentials from your local `.env` in the backend terminal. Set the provider variables there to exercise AI features when running outside Docker Compose.
 
 ## API & Rules
 
@@ -75,9 +103,14 @@ npm run build
 Pop-Location
 
 node scripts/fanout-check.mjs --url http://localhost:8080 --match demo --clients 50 --balls 3
+node scripts/fanout-check.mjs --url https://krikbuzz-live-3pci.onrender.com --match demo --clients 50 --balls 4
 ```
 
-## Public Deployment (Fly.io + Neon PostgreSQL)
+## Deployment
+
+The submitted service builds the repository's [Dockerfile](Dockerfile) on Render and serves the React build, REST API, and WebSocket from one origin. Flyway manages schema migrations in Neon PostgreSQL. Set the database, JWT, admin, and AI credentials in the service environment. PostgreSQL keeps match history, predictions, accounts, and chat across deploys.
+
+### Alternative deployment on Fly.io
 
 The repo includes [fly.toml](fly.toml) with idle auto-stop disabled so React, `/api/**`, and `/ws` can share one always-on HTTPS service. Deploy with one Machine because the simulator and WebSocket hub run in the same process.
 
@@ -144,12 +177,7 @@ Scores publish immediately with factual delivery text. Gemini processes small gr
 
 After deployment, watch several new deliveries receive commentary and test chat and Ask the Match again. The Render Free service can sleep when idle.
 
-## Evaluation and deployment
-
-- **Fan access** — open the app in a private window, choose Sign up, and create a test fan account with an unused email address.
-- **Admin access** — locally, sign in with the demo admin email and password configured in `.env`. For a hosted evaluation, supply dedicated credentials through the evaluator's private channel. Keep administrator credentials out of the public repo.
-- **Feature status** — scoreboard, replay, auth, predictions, leaderboard, chat, commentary, and Ask the Match are implemented. Chat moderation, AI commentary, and Ask the Match require a configured LLM provider. Public deployment and real-provider acceptance checks are pending.
-- **Public deployment** — run one always-on instance of the app image and point it to persistent PostgreSQL. Set the database, JWT, admin, and LLM variables on the host. Serve the app through HTTPS with WebSocket upgrades at `/ws`. Use the same public origin for the UI and API. Once deployed, run the fan-out check against that URL and exercise signup, prediction scoring, chat moderation, and Ask the Match in an incognito window.
+## Bonus walkthroughs
 
 ### Bonus demo: offline scorecard
 
