@@ -32,7 +32,7 @@ public class ConfigurableHttpLlmClient implements LlmClient {
     private final Duration timeout;
     private final HttpClient httpClient;
     private final boolean groqFree;
-    private final GroqRequestBudget groqBudget = new GroqRequestBudget(System::nanoTime);
+    private final LlmRequestBudget groqBudget = new LlmRequestBudget(10, 100, System::nanoTime);
 
     public ConfigurableHttpLlmClient(
             ObjectMapper objectMapper,

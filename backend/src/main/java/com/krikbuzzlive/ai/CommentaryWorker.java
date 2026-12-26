@@ -4,6 +4,8 @@ import com.krikbuzzlive.match.BallEvent;
 import com.krikbuzzlive.match.MatchRepository;
 import com.krikbuzzlive.ws.LiveDeliveryHub;
 import jakarta.annotation.PreDestroy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -34,20 +36,25 @@ public class CommentaryWorker {
     }
 
     private final LlmClient llmClient;
+    private final GeminiCommentaryClient gemini;
     private final MatchRepository matchRepository;
     private final LiveDeliveryHub deliveryHub;
     private final boolean enabled;
     private final ThreadPoolExecutor executor;
+    private final ArrayBlockingQueue<BallEvent> geminiQueue;
+    private final Thread geminiThread;
 
     @Autowired
     public CommentaryWorker(
             LlmClient llmClient,
             MatchRepository matchRepository,
             LiveDeliveryHub deliveryHub,
+            GeminiCommentaryClient gemini,
             @Value("${krikbuzz.commentary.enabled:true}") boolean enabled,
             @Value("${krikbuzz.commentary.queue-capacity:64}") int queueCapacity
     ) {
         this.llmClient = llmClient;
+        this.gemini = gemini;
         this.matchRepository = matchRepository;
         this.deliveryHub = deliveryHub;
         this.enabled = enabled;
@@ -65,6 +72,13 @@ public class CommentaryWorker {
                 },
                 new ThreadPoolExecutor.AbortPolicy()
         );
+        if (enabled && gemini.isConfigured()) {
+            geminiQueue = new ArrayBlockingQueue<>(Math.max(safeCapacity, gemini.batchSize()));
+            geminiThread = Thread.ofVirtual().name("gemini-commentary-worker").start(this::consumeGemini);
+        } else {
+            geminiQueue = null;
+            geminiThread = null;
+        }
     }
 
     /**
@@ -72,7 +86,13 @@ public class CommentaryWorker {
      * so slow LLM responses can never delay live deliveries.
      */
     public boolean enqueue(BallEvent ball) {
-        if (!enabled || ball == null || llmClient.isInteractiveOnly()) {
+        if (!enabled || ball == null) {
+            return false;
+        }
+        if (geminiQueue != null) {
+            return geminiQueue.offer(ball);
+        }
+        if (llmClient.isInteractiveOnly()) {
             return false;
         }
         if (!llmClient.isConfigured()) {
@@ -93,15 +113,60 @@ public class CommentaryWorker {
         try {
             String facts = formatBallFacts(ball);
             String line = llmClient.generateCommentary(facts);
-            matchRepository.updateAiCommentary(ball.matchId(), ball.seq(), line, "ready");
-            deliveryHub.broadcastNotification(
-                    ball.matchId(),
-                    new CommentaryUpdatedEvent("commentary_updated", ball.matchId(), ball.seq(), line, "ready")
-            );
+            publish(ball, line);
         } catch (Exception ex) {
             log.debug("AI commentary unavailable match={} seq={}: {}", ball.matchId(), ball.seq(), ex.getMessage());
             markUnavailableQuietly(ball.matchId(), ball.seq());
         }
+    }
+
+    private void consumeGemini() {
+        int batchSize = gemini.batchSize();
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
+                List<BallEvent> batch = new ArrayList<>(batchSize);
+                batch.add(geminiQueue.take());
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3L * (batchSize - 1));
+                while (batch.size() < batchSize) {
+                    BallEvent ball = geminiQueue.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                    if (ball == null) {
+                        break;
+                    }
+                    batch.add(ball);
+                }
+                publishGeminiBatch(batch);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void publishGeminiBatch(List<BallEvent> batch) throws InterruptedException {
+        List<String> lines;
+        try {
+            lines = gemini.generate(batch);
+        } catch (InterruptedException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.debug("Gemini commentary request failed ({})", ex.getClass().getSimpleName());
+            return;
+        }
+        for (int index = 0; index < lines.size(); index++) {
+            BallEvent ball = batch.get(index);
+            try {
+                publish(ball, lines.get(index));
+            } catch (RuntimeException ex) {
+                log.debug("Gemini commentary update failed match={} seq={}", ball.matchId(), ball.seq());
+            }
+        }
+    }
+
+    private void publish(BallEvent ball, String line) {
+        matchRepository.updateAiCommentary(ball.matchId(), ball.seq(), line, "ready");
+        deliveryHub.broadcastNotification(
+                ball.matchId(),
+                new CommentaryUpdatedEvent("commentary_updated", ball.matchId(), ball.seq(), line, "ready")
+        );
     }
 
     private void markUnavailableQuietly(String matchId, int seq) {
@@ -146,6 +211,9 @@ public class CommentaryWorker {
 
     @PreDestroy
     public void shutdown() {
+        if (geminiThread != null) {
+            geminiThread.interrupt();
+        }
         executor.shutdownNow();
     }
 }

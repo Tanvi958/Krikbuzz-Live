@@ -59,7 +59,7 @@ Pop-Location
 - Authenticated: `POST /api/matches/{id}/predictions` with `{innings, over, bucket}` (`over` is 0-based; `bucket` is `0-5`, `6-10`, or `11+`), `GET /api/matches/{id}/predictions/me`.
 - Fan chat: `POST /api/matches/{id}/chat` (`{text}`, auth required, max `5` posts / `10s` per user → `429`, moderated before store/broadcast → `422` blocked, `503` retryable if moderation is unavailable) and `GET /api/matches/{id}/chat?sinceId=<id>&limit=<n>` (public recent history).
 - Ask the match: `POST /api/matches/{id}/ask` (`{question}` → `{"answer":"..."}`). Uses the LLM only to classify into a fixed intent enum (`TOP_SCORER`, `CURRENT_SCORE`, `WICKETS`, `OVERS`, `RUN_RATE`, `UNSUPPORTED`); all numbers are queried via parameterized SQL and formatted in Java with explicit innings scope.
-- AI commentary: generated asynchronously on a bounded background worker from stored ball facts only; delivered as a separate `commentary_updated` WS event keyed by `seq` without modifying the `ball` sequence. Configure `LLM_API_URL`, `LLM_MODEL`, `LLM_API_KEY`, and `LLM_TIMEOUT_MS` in `.env`.
+- AI commentary: a bounded background worker generates lines from stored ball facts and sends them as separate `commentary_updated` events keyed by `seq`. The worker uses the shared LLM in the default profile. The Groq Free preview can use a separate Gemini configuration for commentary.
 - Locking: enforced under the same `matches` row lock as delivery generation. Any delivery in an over (including a wide or no-ball) immediately locks predictions for that over. One prediction per user/match/innings/over is enforced by a DB unique constraint.
 - Scoring: completed 6-legal-ball overs are scored once using total runs **including extras** (`10` exact, `3` adjacent, `0` otherwise). If an innings ends partway through an over (10th wicket with fewer than 6 legal balls), pending predictions for that partial over and any unbowled future overs in the innings are marked `void` (`0` pts).
 
@@ -122,9 +122,27 @@ LLM_MODEL=openai/gpt-oss-20b
 LLM_API_KEY=
 ```
 
-The free profile uses Groq's low-reasoning chat request format. It allows a combined 10 model requests per rolling minute and 100 per rolling day in the single app process, subject to any lower provider limit. It reserves all calls for fan chat moderation and Ask the Match. The scoreboard and existing delivery text continue, while new deliveries receive no AI commentary in this profile. If Groq is unavailable or the budget is exhausted, chat stays unpublished and the UI reports a retryable error.
+The free profile uses Groq's low-reasoning chat request format. It allows a combined 10 model requests per rolling minute and 100 per rolling day in the single app process, subject to any lower provider limit. It reserves all calls for fan chat moderation and Ask the Match. The scoreboard and factual delivery text are available by default. If Groq is unavailable or the budget is exhausted, chat stays unpublished and the UI reports a retryable error.
 
 Validate with one benign chat message, one clearly abusive test message, a supported match question, and an unsupported question. Check that the WebSocket still delivers balls during those requests.
+
+### Optional Gemini commentary
+
+Keep the current `LLM_*` settings. On Render, set the following environment variables on the web service. Use a Gemini project eligible for the free tier and check the selected model's [active rate limits](https://aistudio.google.com/docs/rate-limits). Supply the key privately in the dashboard.
+
+| Variable | Value |
+| --- | --- |
+| `GEMINI_COMMENTARY_API_KEY` | Gemini API key |
+| `GEMINI_COMMENTARY_MODEL` | Gemini model ID available in the project |
+| `GEMINI_COMMENTARY_RPM` | Positive request cap per rolling minute |
+| `GEMINI_COMMENTARY_RPD` | Positive request cap per rolling day |
+| `GEMINI_COMMENTARY_BATCH_SIZE` | Deliveries per request, from 1 to 48 (default 6) |
+
+Commentary uses Gemini only when a key, model and both positive caps are present. Set either cap to `0` to turn it off. The limits count request attempts per app process and reset on restart. Choose caps within the project's actual limits and leave room for any other clients using that project.
+
+Scores publish immediately with factual delivery text. Gemini processes small groups of stored ball facts and sends each accepted line as a separate update. At one delivery every 2.5 seconds, six-ball batches can use 5,760 requests per day. The first ball in a full batch waits about 12.5 seconds plus model response time. Larger batches use fewer requests and wait longer. If a queue, quota or provider failure prevents enrichment, the factual line stays in place and the worker spends no Groq requests on it.
+
+After deployment, watch several new deliveries receive commentary and test chat and Ask the Match again. The Render Free service can sleep when idle.
 
 ## Evaluation and deployment
 

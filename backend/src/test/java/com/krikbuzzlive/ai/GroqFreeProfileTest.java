@@ -67,7 +67,7 @@ class GroqFreeProfileTest {
     @Test
     void capsBothRollingWindowsAndRecoversAfterTheyExpire() {
         AtomicLong clock = new AtomicLong();
-        GroqRequestBudget budget = new GroqRequestBudget(clock::get);
+        LlmRequestBudget budget = new LlmRequestBudget(10, 100, clock::get);
 
         for (int minute = 0; minute < 10; minute++) {
             clock.set(Duration.ofMinutes(minute).toNanos());
